@@ -1213,3 +1213,16 @@ pub struct SwitchConversationWorkspaceRequest {
     pub restore_default: bool,
     pub expected_workspace: String,
 }
+
+/// Retained diagnostic window; completeness never implies whole-conversation coverage.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConversationRuntimeDiagnosticsResponse {
+    pub schema_version: u32,
+    pub status: String,
+    pub collected_at: String,
+    pub snapshot_cutoff: String,
+    pub coverage: serde_json::Value,
+    pub components: Vec<serde_json::Value>,
+    pub events: Vec<serde_json::Value>,
+}

@@ -124,6 +124,7 @@ pub fn conversation_routes(state: ConversationRouterState) -> Router {
         .route("/api/conversations/{id}/fork", post(fork))
         .route("/api/conversations/{id}/associated", get(associated))
         .route("/api/conversations/{id}/compaction-audit", get(list_compaction_audit))
+        .route("/api/conversations/{id}/runtime-diagnostics", get(runtime_diagnostics))
         .route("/api/conversations/{id}/messages", get(list_msg).post(send_msg))
         // MUST precede the `{messageId}` wildcard below: registered after it,
         // "latest" would be captured as a message id and 404.
@@ -279,6 +280,19 @@ async fn list_msg(
     let result = state
         .service
         .list_messages(&user.id, &id, query)
+        .await
+        .map_err(ApiError::from)?;
+    Ok(Json(ApiResponse::ok(result)))
+}
+
+async fn runtime_diagnostics(
+    State(state): State<ConversationRouterState>,
+    Extension(user): Extension<CurrentUser>,
+    Path(id): Path<String>,
+) -> Result<Json<ApiResponse<aionui_api_types::ConversationRuntimeDiagnosticsResponse>>, ApiError> {
+    let result = state
+        .service
+        .runtime_diagnostics(&user.id, &id)
         .await
         .map_err(ApiError::from)?;
     Ok(Json(ApiResponse::ok(result)))

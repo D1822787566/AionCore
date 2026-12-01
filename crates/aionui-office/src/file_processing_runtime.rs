@@ -17,6 +17,12 @@ pub(super) fn failure(code: &'static str, message: impl Into<String>) -> FilePro
     }
 }
 
+fn runtime_failure(code: &'static str, message: impl Into<String>, status: &'static str) -> FileProcessingError {
+    let mut error = failure(code, message);
+    error.execution = status;
+    error
+}
+
 pub(super) async fn hssf(home: Option<&Path>, input: Value) -> Result<Value, FileProcessingError> {
     let home = home.ok_or_else(|| failure("hssf_runtime_missing", "bundled HSSF runtime is not configured"))?;
     let java = home
@@ -58,14 +64,21 @@ pub(super) async fn hssf(home: Option<&Path>, input: Value) -> Result<Value, Fil
     drop(stdin);
     let output = tokio::time::timeout(Duration::from_secs(45), child.wait_with_output())
         .await
-        .map_err(|_| failure("hssf_timeout", "HSSF timed out; inspect state before continuing"))?
-        .map_err(|_| failure("hssf_execution_failed", "HSSF process failed"))?;
+        .map_err(|_| {
+            runtime_failure(
+                "hssf_timeout",
+                "HSSF timed out; inspect state before continuing",
+                "unknown",
+            )
+        })?
+        .map_err(|_| runtime_failure("hssf_execution_failed", "HSSF process failed", "failed"))?;
     let result: Value = serde_json::from_slice(&output.stdout)
-        .map_err(|_| failure("hssf_output_invalid", "HSSF returned invalid JSON"))?;
+        .map_err(|_| runtime_failure("hssf_output_invalid", "HSSF returned invalid JSON", "failed"))?;
     if !output.status.success() || result["success"] != true {
-        return Err(failure(
+        return Err(runtime_failure(
             "hssf_operation_failed",
             result["error"]["message"].as_str().unwrap_or("HSSF operation failed"),
+            "failed",
         ));
     }
     Ok(result["data"].clone())
@@ -80,20 +93,22 @@ async fn officecli(args: &[String]) -> Result<Value, FileProcessingError> {
         .env("OFFICECLI_SKIP_UPDATE", "1");
     let output = tokio::time::timeout(Duration::from_secs(30), command.output())
         .await
-        .map_err(|_| failure("officecli_timeout", "OfficeCLI timed out"))?
+        .map_err(|_| runtime_failure("officecli_timeout", "OfficeCLI timed out", "unknown"))?
         .map_err(|_| failure("officecli_execution_failed", "OfficeCLI did not run"))?;
     if !output.status.success() {
-        return Err(failure(
+        return Err(runtime_failure(
             "officecli_verification_failed",
             "OfficeCLI could not close or reopen the file",
+            "failed",
         ));
     }
     let result: Value = serde_json::from_slice(&output.stdout)
-        .map_err(|_| failure("officecli_output_invalid", "OfficeCLI returned invalid JSON"))?;
+        .map_err(|_| runtime_failure("officecli_output_invalid", "OfficeCLI returned invalid JSON", "failed"))?;
     if result.get("success") == Some(&Value::Bool(false)) || result.get("error").is_some_and(|v| !v.is_null()) {
-        return Err(failure(
+        return Err(runtime_failure(
             "officecli_verification_failed",
             "OfficeCLI reported a document error",
+            "failed",
         ));
     }
     Ok(result)
@@ -149,6 +164,10 @@ fn subset(actual: &Value, expected: &Value) -> bool {
 
 pub fn resolve_hssf_home() -> Option<PathBuf> {
     std::env::var_os("AIONUI_HSSF_HOME").map(PathBuf::from)
+}
+
+pub fn resolve_prepare_home() -> Option<PathBuf> {
+    std::env::var_os("AIONUI_FILE_PREPARE_HOME").map(PathBuf::from)
 }
 
 #[cfg(test)]

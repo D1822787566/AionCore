@@ -1,6 +1,6 @@
 ---
 name: officecli
-description: Create, analyze, proofread, and edit Office files (.docx, .xlsx, .pptx). Use AionUi file operations for legacy .xls. Use for Office attachments or local files.
+description: Create, analyze, proofread, and edit Office files. In AionUi, prepare existing .xls, .xlsx, .docx and .pptx through file.prepare, then use HSSF for actual XLS and OfficeCLI for modern formats. Use for Office attachments or local files.
 ---
 
 > **⚠️ Platform note — read before running any command.** The shell snippets in this skill are written for **macOS / Linux** (bash/zsh). Always check which OS you are on first. On **Windows** do **not** run them verbatim — the underlying tool/CLI commands are usually cross-platform, but the surrounding shell syntax is not. Translate it to PowerShell before running:
@@ -25,37 +25,86 @@ AI-friendly CLI for .docx, .xlsx, .pptx. Single binary, no dependencies, no Offi
 
 ## Existing local files and attachments in AionUi
 
-For an existing `.xlsx`, `.docx`, `.pptx` or `.xls` that needs preparation/editing,
-use the built-in `AionOperation` lifecycle. Call `operation.describe` for exact fields.
-The host supplies the conversation identity and frozen task directory.
+For **every existing `.xls`, `.xlsx`, `.docx` and `.pptx`**, use the same built-in
+`AionOperation` lifecycle. Call `operation.describe` for exact fields. The host
+supplies the conversation identity, frozen task directory, service configuration
+and runtime bundle paths; these are not model input. New documents created from
+scratch use OfficeCLI's create workflow below.
 
-1. `file.prepare` with the original absolute `source_path`. Keep the returned
-   `processing_id`, `working_path` and `working_sha256`. Check the actual prepare/open
-   result. `intranet_trigger: pending_verification` is not proof of e-safenet decryption.
-2. For `.xls`, use `file.inspect` with a sheet and A1 range, then `file.xls.write`
-   with the current `expected_sha256` and explicitly typed changes. Supported types:
-   string, number, boolean, date, blank, formula. Formula omits the leading `=`;
-   blank omits value; date requires an existing date format. Split reads/writes
-   into at most 10000 cells. Do not convert XLS to XLSX or use OfficeCLI for XLS.
-3. For modern formats, use OfficeCLI through `ExecCommand` on `working_path`.
-   Read structure first, edit, then `officecli close` to save and release the resident.
-   Run `officecli get WORKING_PATH SELECTOR --json` to check the requested edits.
-   Call `file.inspect` to obtain the current hash.
-4. `file.finish` takes the current hash and an output filename with the same format.
-   For modern formats, include `checks`: a list of `selector` and nonempty `expected`
-   JSON objects copied from the relevant fields in the actual `officecli get --json`
-   output. The tool independently reopens and compares these JSON subsets on the
-   working file and final file. Never invent the output shape; inspect it first.
-5. Return the actual final path and independent delivery/cleanup status. Cleanup
-   happens only after final readback succeeds. Do not call the old MCP `read_auto`
-   on these working files or delete them yourself.
+1. Call `file.prepare` with only the original absolute `source_path` in `input`
+   and `confirm: true` on the AionOperation call. The tool preserves the original
+   and creates this processing record's working files in the frozen session directory.
+   Ordinary files get a local copy. Known-protected files follow the complete
+   internal chain: staging copy → HTTP upload → returned `uploaded_files[0].save_path`, including
+   the server's `unlock_` prefix → poll that path's metadata without opening its
+   contents → CMD invokes bundled SCP to retrieve → check the local download's
+   protection marker → CMD move restores the original name → validate. The tool handles
+   the prefix and remote paths internally; do not reconstruct paths or run these
+   transfer commands yourself. The SDK allows 240 seconds for `file.prepare`;
+   other helper operations retain 120 seconds.
+2. Keep the returned `processing_id`, actual `working_path`, `original_working_path`,
+   `working_sha256`, `source_sha256`, `format`, `detected_format`, `engine` and
+   preparation status, stage, protection and per-stage facts. Use the **current
+   returned working path** for all later engine commands; do not derive it from
+   the original filename or create another unregistered editing copy. A protected
+   result can have a different hash from the original. `prepare: passed` with
+   `readback: not_run` means preparation finished and content has yet to be opened.
+   Continue to an engine only after preparation passed. After a failure or lost
+   reply, query a known `processing_id` with `file.inspect` and `state_only: true`
+   to recover state and the current hash. This query never opens HSSF or OfficeCLI.
+   Incomplete preparation also never launches an engine, even if `state_only` is
+   omitted (its default is false). Preserve the actual error and stage; a state
+   query, saved copy or missing known protection marker does not prove readable content.
+3. Choose the engine from the returned actual `format` and `engine`, rather than
+   the input suffix. An `.xls` name can contain XLSX. Report a format mismatch;
+   use the tool's current engine `working_path` and do not rename the file yourself.
+   `original_working_path` identifies the preserved original-name copy when an
+   engine working path differs; it is not a second editing target.
+   An unknown format or failed engine read is not a content success.
+
+**Actual XLS (`engine: hssf`)**
+
+1. Call `file.inspect` with the `processing_id` for workbook structure, then pass
+   a sheet and A1 range to read cells. Keep `state_only` false or omit it for reads.
+   For a read-only request, return the actual requested content. On a reading
+   error, retain the working file and report the error.
+2. For requested edits, use `file.xls.write` with the current `expected_sha256`,
+   `confirm: true` and explicitly typed changes: string, number, boolean, date,
+   blank, formula. Formula omits the leading `=`. Blank omits value. Date requires
+   an existing date format. Split reads/writes into at most 10000 cells. Keep XLS.
+3. Call `file.finish` with the current working hash as `expected_sha256`, a `.xls`
+   `output_name` and `confirm: true`. The tool verifies the final file before
+   cleaning the registered working files. Return its actual final path and
+   delivery/cleanup status.
+
+**Actual XLSX, DOCX or PPTX (`engine: officecli`)**
+
+1. Run the managed OfficeCLI through `ExecCommand` on the returned current
+   `working_path`. Read its structure first. For a read-only request, return the
+   requested content after OfficeCLI successfully reads it.
+2. Edit that working file for the requested changes. Close it to save and release
+   the resident, reopen it, and verify the requested changes with OfficeCLI `get`
+   and the existing `validate` / `view issues` checks. Capture nonempty expected
+   JSON subsets from successful `get --json` output for the edited selectors.
+3. Close the working file again, then call `file.inspect` with
+   `{"processing_id":"<returned processing_id>","state_only":true}`. Use its
+   current `working_sha256` as `expected_sha256`; the original preparation hash
+   is stale after edits. `readback: not_run` on this state query does not erase
+   the separate OfficeCLI verification or claim a new content read.
+4. Call `file.finish` with `processing_id`, the current `expected_sha256`, an
+   `output_name` matching the actual format, nonempty `checks` and `confirm: true`.
+   Each check is `{"selector":"<verified OfficeCLI selector>","expected":{...}}`;
+   expected is a JSON subset of the actual `get` result, never invented values.
+   The tool verifies delivery and only then cleans registered files. Return the
+   actual final path and delivery/cleanup status, keeping failures distinct.
 
 If recalculation failed, retain formulas and the working file, explain that caches
 may be incomplete, and ask the user whether this particular file is acceptable.
 Only after that choice may `file.finish` use `accept_uncalculated: true`.
 Invalid content or a readback mismatch is never waived by this flag.
-After a timeout or lost reply, inspect first; do not replay writes. A verified final
-file with failed cleanup remains deliverable; repeating finish retries cleanup
+After a timeout or lost reply, query `file.inspect` with `state_only: true` first;
+do not replay writes or uploads. A verified final file with failed cleanup remains
+deliverable; repeating finish retries cleanup
 without creating another final file. Complex-object diagnostics may permit reading
 while blocking edits. `.doc` and `.ppt` editing is deferred; existing readers keep
 their original environment requirements.

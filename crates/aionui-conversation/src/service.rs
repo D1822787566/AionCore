@@ -1171,7 +1171,7 @@ impl ConversationService {
             .and_then(|assistant| assistant.conversation_overrides)
             .map(AssistantConversationOverrides::from)
             .unwrap_or_default();
-        let assistant_snapshot = match assistant_id.as_deref() {
+        let mut assistant_snapshot = match assistant_id.as_deref() {
             Some(id) => {
                 self.resolve_assistant_snapshot(user_id, id, assistant_locale.as_deref(), &assistant_overrides, &extra)
                     .await?
@@ -1401,7 +1401,20 @@ impl ConversationService {
         };
 
         let auto_inject_names = self.skill_resolver.auto_inject_names().await;
-        let initial_skills = compute_initial_skills(&auto_inject_names, &preset_enabled, &exclude_auto_inject);
+        let mut initial_skills = compute_initial_skills(&auto_inject_names, &preset_enabled, &exclude_auto_inject);
+        let deleted_skills = self
+            .skill_resolver
+            .deleted_names_for_user(user_id, &initial_skills)
+            .await
+            .map_err(|err| ConversationError::internal(format!("check deleted conversation skills: {err}")))?;
+        initial_skills.retain(|name| !deleted_skills.contains(name));
+        if let Some(snapshot) = assistant_snapshot.as_mut() {
+            // The auto-mode preference is saved from this same snapshot.
+            snapshot
+                .resolved_defaults
+                .skill_ids
+                .retain(|name| !deleted_skills.contains(name));
+        }
 
         // Build the per-conversation skill VIEW under AionUi's own data dir.
         //
@@ -3349,6 +3362,44 @@ impl ConversationService {
             has_more_before: page.has_more_before,
             has_more_after: page.has_more_after,
         })
+    }
+
+    /// Query local diagnostics only after the same ownership check used for messages/audit.
+    pub async fn runtime_diagnostics(
+        &self,
+        user_id: &str,
+        conversation_id: &str,
+    ) -> Result<aionui_api_types::ConversationRuntimeDiagnosticsResponse, ConversationError> {
+        let row = self
+            .conversation_repo
+            .get(user_id, conversation_id)
+            .await?
+            .ok_or_else(|| ConversationError::NotFound {
+                id: conversation_id.to_owned(),
+            })?;
+        if row.r#type != "aionrs" {
+            return Ok(aionui_api_types::ConversationRuntimeDiagnosticsResponse {
+                schema_version: 1,
+                status: "unsupported".into(),
+                collected_at: chrono::Utc::now().to_rfc3339(),
+                snapshot_cutoff: chrono::Utc::now().to_rfc3339(),
+                coverage: serde_json::json!({"reasons": ["backend_unsupported"], "sources": []}),
+                components: vec![],
+                events: vec![],
+            });
+        }
+        let adapter = self
+            .aionrs_session_directory
+            .as_ref()
+            .and_then(|directory| directory.parent())
+            .map(|root| root.join("baitong/logs/runtime-diagnostics"));
+        let owner = user_id.to_owned();
+        let conversation = conversation_id.to_owned();
+        tokio::task::spawn_blocking(move || {
+            aionui_ai_agent::runtime_diagnostics::collect(&owner, &conversation, adapter.as_deref())
+        })
+        .await
+        .map_err(|_| ConversationError::internal("Runtime diagnostic collection failed"))
     }
 
     /// Return durable snapshots of tool calls that AionRS removed during

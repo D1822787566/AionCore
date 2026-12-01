@@ -4,9 +4,9 @@
 > 源码路径前缀：`/Volumes/Macintosh HD/Users/zhuqingyu/project/AionUi/src/process/team/prompts/`
 
 **相关文档**：
-- [MCP 通信](./mcp.md) — Team 内部 MCP 的 `team_*` 工具定义
-- [内部调度](./internals.md) — scheduler 状态机、wake 机制（prompt 里的 "Standing By" 与 wake 紧密关联）
-- [前端接入指南](./frontend-guide.md) — 前端视角的 team 接入
+- [MCP 通信](mcp.md) — Team 内部 MCP 的 `team_*` 工具定义
+- [内部调度](internals.md) — scheduler 状态机、wake 机制（prompt 里的 "Standing By" 与 wake 紧密关联）
+- [前端接入指南](frontend-guide.md) — 前端视角的 team 接入
 - [后端 GAP 分析](./backend-current-state-and-gap.md) — 后端缺失的 prompt 能力清单
 - [AionUi 完整调研](./aionui-team-complete.md) — team 模块全貌（含 prompt 注入路径）
 

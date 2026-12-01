@@ -122,6 +122,10 @@ pub async fn create_router_with_runtime(services: &AppServices) -> Result<(Route
     let client_pref_service = states.system.client_pref_service.clone();
     let team_service = states.team.service.clone();
     spawn_capability_factory_sync(states.skill.clone(), services.user_repo.clone());
+    aionui_extension::prompt_templates::spawn_prompt_template_sync(
+        services.prompt_template_service.clone(),
+        services.user_repo.clone(),
+    );
     tracing::info!(elapsed_ms = boot.elapsed().as_millis(), "startup: module states built");
 
     // Start channel orchestrator (message loop)
@@ -286,6 +290,12 @@ pub fn create_router_with_all_state(services: &AppServices, states: ModuleStates
     // the adapter only through these routes.
     let baitong_authenticated =
         baitong_routes(states.baitong.clone()).route_layer(from_fn_with_state(auth_mw_state.clone(), auth_middleware));
+    let prompts_authenticated = aionui_extension::prompt_templates::prompt_template_routes(
+        aionui_extension::prompt_templates::PromptTemplateRouterState {
+            service: services.prompt_template_service.clone(),
+        },
+    )
+    .route_layer(from_fn_with_state(auth_mw_state.clone(), auth_middleware));
 
     // Conversation routes protected by auth middleware
     let conversation_authenticated = conversation_routes(states.conversation.clone())
@@ -407,6 +417,7 @@ pub fn create_router_with_all_state(services: &AppServices, states: ModuleStates
         .route("/health", get(health_check))
         .merge(auth_routes(auth_state))
         .merge(baitong_authenticated)
+        .merge(prompts_authenticated)
         .merge(system_authenticated)
         .merge(conversation_authenticated)
         .merge(conversation_ops_authenticated)

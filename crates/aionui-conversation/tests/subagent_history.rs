@@ -192,3 +192,21 @@ async fn history_validates_pagination_and_missing_children() {
         StatusCode::NOT_FOUND
     );
 }
+
+#[tokio::test]
+async fn runtime_diagnostics_requires_ownership_and_works_without_a_running_agent() {
+    let (app, owner, other) = setup().await;
+    let path = "/api/conversations/c/runtime-diagnostics";
+    assert_eq!(get(&app, path, None).await.0, StatusCode::UNAUTHORIZED);
+    let (status, denied) = get(&app, path, Some(&other)).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(denied["code"], "NOT_FOUND");
+    let (status, response) = get(&app, path, Some(&owner)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(response["data"]["schemaVersion"], 1);
+    assert_eq!(response["data"]["status"], "unavailable");
+    assert_eq!(
+        response["data"]["coverage"]["reasons"],
+        serde_json::json!(["not_enabled"])
+    );
+}

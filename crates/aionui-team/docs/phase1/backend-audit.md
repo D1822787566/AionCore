@@ -5,7 +5,7 @@
 > **目标**：让 backend 包掉所有 team 逻辑，上层调用方（参考 AionUi 实现）只管渲染。
 >
 > 相关已有文档（本文档的断言若与其冲突，以本文档和源码为准）：
-> - [`docs/teams/phase1/aionui-audit.md`](./aionui-audit.md) — **AionUi 侧权威事实来源**（搭档 aionui-audit 交付，锚定 AionUi main @ `ed8a6bcd3`）
+> - [`docs/teams/phase1/aionui-audit.md`](aionui-audit.md) — **AionUi 侧权威事实来源**（搭档 aionui-audit 交付，锚定 AionUi main @ `ed8a6bcd3`）
 > - [`docs/teams/README.md`](../README.md) — 模块总览和 ASCII 架构图
 > - [`docs/teams/api.md`](../api.md) — HTTP API 清单
 > - [`docs/teams/internals.md`](../internals.md) — scheduler 状态机与时序图
@@ -436,7 +436,7 @@ pub fn build_team_state(
 
 ## 3. GAP 分析（对照 AionUi 参考实现）
 
-> **数据来源**：下表每一行的"AionUi 有 ✅" 均能锚定到 [aionui-audit.md](./aionui-audit.md) 的具体章节（主 = 该文档行号）。本轮对照后，先前凭推断填的列已全部删除，事实不明的行标"未在源码找到"。
+> **数据来源**：下表每一行的"AionUi 有 ✅" 均能锚定到 [aionui-audit.md](aionui-audit.md) 的具体章节（主 = 该文档行号）。本轮对照后，先前凭推断填的列已全部删除，事实不明的行标"未在源码找到"。
 >
 > GAP 按 AionUi 分类重排：**MCP 注入链 → Scheduler 可靠性 → Prompt 体系 → Agent 生命周期 → 数据层 → 事件层 → 协议层**。
 
@@ -532,7 +532,7 @@ pub fn build_team_state(
 
 ### 3.5 交叉审阅补漏（二轮对照 aionui-audit §7/§8 后新发现）
 
-以下条目先前漏掉，现补进清单。每一条都锚定到 [aionui-audit.md](./aionui-audit.md) 的原文位置。
+以下条目先前漏掉，现补进清单。每一条都锚定到 [aionui-audit.md](aionui-audit.md) 的原文位置。
 
 | # | 能力 | 后端有 | AionUi | GAP | 优先级 | aionui-audit 锚点 |
 |---|------|:------:|:------:|-----|:------:|------|

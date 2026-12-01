@@ -143,12 +143,48 @@ impl AdapterSupervisor {
     /// Stop the adapter. Safe when nothing is running.
     pub async fn stop(&self) -> Result<(), BaitongError> {
         let mut guard = self.inner.lock().await;
-        if let Some(mut supervised) = guard.take() {
-            if let Some(child) = supervised.child.as_mut() {
-                let _ = child.kill().await;
-                let _ = child.wait().await;
+        if let Some(supervised) = guard.as_mut() {
+            if let Some(child) = supervised.child.as_mut()
+                && child
+                    .try_wait()
+                    .map_err(|_| BaitongError::Adapter("failed to poll adapter exit".into()))?
+                    .is_none()
+            {
+                aionui_runtime::kill_process_tree(child)
+                    .await
+                    .map_err(|_| BaitongError::Adapter("failed to stop adapter process".into()))?;
             }
+            *guard = None;
             tracing::info!(stage = "baitong.adapter.stop", "baitong adapter stopped");
+        }
+        Ok(())
+    }
+
+    /// Clear persisted credentials without starting the adapter's HTTP/model services.
+    pub async fn clear_credentials_once(&self) -> Result<(), BaitongError> {
+        let mut builder = aionui_runtime::Builder::new(&self.launch.program);
+        builder.args(self.launch.args.iter().map(String::as_str));
+        builder.arg("--clear-credentials");
+        builder.env("BAITONG_CONFIG_DIR", self.config_dir.as_os_str());
+        if let Some(cwd) = &self.launch.cwd {
+            builder.current_dir(cwd);
+        }
+        builder.stdout(std::process::Stdio::null());
+        builder.stderr(std::process::Stdio::null());
+        let mut child = builder
+            .spawn()
+            .map_err(|_| BaitongError::Adapter("failed to start credential cleanup".into()))?;
+        let status = match tokio::time::timeout(Duration::from_secs(15), child.wait()).await {
+            Ok(result) => result.map_err(|_| BaitongError::Adapter("failed to wait for credential cleanup".into()))?,
+            Err(_) => {
+                aionui_runtime::kill_process_tree(&mut child)
+                    .await
+                    .map_err(|_| BaitongError::Adapter("failed to stop credential cleanup".into()))?;
+                return Err(BaitongError::Unreachable("credential cleanup timed out".into()));
+            }
+        };
+        if !status.success() {
+            return Err(BaitongError::Adapter("credential cleanup failed".into()));
         }
         Ok(())
     }

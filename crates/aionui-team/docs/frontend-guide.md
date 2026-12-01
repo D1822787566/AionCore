@@ -10,7 +10,7 @@
 
 Team 创建是显式行为：用户通过 Team UI 或 `POST /api/teams` 创建团队。请求侧不再支持把已有单聊 conversation 升级为 Team。
 
-> **关于 MCP**：agent 之间的通信（发消息、任务板、spawn teammate）走的是 MCP，这是**后端进程 ↔ agent 子进程**之间的事，浏览器前端不接触。详情看 [mcp.md](./mcp.md)。
+> **关于 MCP**：agent 之间的通信（发消息、任务板、spawn teammate）走的是 MCP，这是**后端进程 ↔ agent 子进程**之间的事，浏览器前端不接触。详情看 [mcp.md](mcp.md)。
 
 ## 开发进度（实时更新）
 
@@ -178,7 +178,7 @@ POST /api/teams
 
 | 动作 | 端点 |
 |------|------|
-| 建 team / 加 agent / 改名 / 删 | `/api/teams/**`（见 [api.md](./api.md)） |
+| 建 team / 加 agent / 改名 / 删 | `/api/teams/**`（见 [api.md](api.md)） |
 | 关闭 session | `DELETE /api/teams/{id}/session` |
 
 > **注意**：`POST /api/teams` 建团后，后端**自动**起 session 并注入 MCP。前端不需要单独调 `POST /api/teams/{id}/session`。但如果后端重启了，需要在进入 team 页时调一次 `POST /api/teams/{id}/session`（幂等）重新激活。
@@ -234,6 +234,6 @@ GET /api/conversations/{conversation_id}/messages
 
 ## 延伸阅读
 
-- [mcp.md](./mcp.md) — agent 之间通信用的 MCP 协议、工具清单、后端 GAP（前端不直接用，但出现"lead 说 spawn 了但成员数没变"这类现象时需要查这份文档理解原因）
-- [internals.md](./internals.md) — 调度器与 mailbox 的细节，查 agent 为什么不响应时用
-- [api.md](./api.md) — 全部 REST 端点
+- [mcp.md](mcp.md) — agent 之间通信用的 MCP 协议、工具清单、后端 GAP（前端不直接用，但出现"lead 说 spawn 了但成员数没变"这类现象时需要查这份文档理解原因）
+- [internals.md](internals.md) — 调度器与 mailbox 的细节，查 agent 为什么不响应时用
+- [api.md](api.md) — 全部 REST 端点

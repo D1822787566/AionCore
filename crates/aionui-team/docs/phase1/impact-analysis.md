@@ -4,7 +4,7 @@
 >
 > **验证标准**：每个模块由不同的人独立检查，确认"旧路径完全不碰"。
 >
-> **相关文档**：[modules.md](./modules.md) · [interface-contracts.md](./interface-contracts.md) · [backend-audit.md](./backend-audit.md)
+> **相关文档**：[modules.md](modules.md) · [interface-contracts.md](interface-contracts.md) · [backend-audit.md](backend-audit.md)
 
 ---
 

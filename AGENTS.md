@@ -73,7 +73,7 @@ Production-visible logs must not include sensitive payloads such as prompts, too
 
 ## Architecture
 
-> For detailed background and design decisions, see [ARCHITECTURE.md](./ARCHITECTURE.md).
+> For detailed background and design decisions, see [ARCHITECTURE.md](ARCHITECTURE.md).
 
 Cargo workspace organized in four layers: Foundation → Capability → Domain → Composition. Dependencies flow strictly downward.
 
@@ -142,7 +142,7 @@ Every domain crate must follow:
 
 ### Subprocess Spawning
 
-New subprocess spawn sites must go through `aionui_runtime`'s spawn Builder — never raw `tokio::process::Command`. See [ARCHITECTURE.md § Runtime Infrastructure](./ARCHITECTURE.md#runtime-infrastructure) for the correct constructor and details.
+New subprocess spawn sites must go through `aionui_runtime`'s spawn Builder — never raw `tokio::process::Command`. See [ARCHITECTURE.md § Runtime Infrastructure](ARCHITECTURE.md#runtime-infrastructure) for the correct constructor and details.
 
 ### Pushing Code
 

@@ -351,6 +351,7 @@ dependencies = [
  "async-trait",
  "axum",
  "base64",
+ "chrono",
  "dashmap",
  "dirs",
  "ed25519-dalek",
@@ -684,6 +685,7 @@ dependencies = [
  "async-trait",
  "axum",
  "base64",
+ "chrono",
  "dirs",
  "fs2",
  "hex",
@@ -698,11 +700,13 @@ dependencies = [
  "serde_json",
  "serde_yaml",
  "sha2 0.10.9",
+ "sqlx",
  "tempfile",
  "thiserror 2.0.18",
  "tokio",
  "tower",
  "tracing",
+ "uuid",
  "zip 2.4.2",
 ]
 
@@ -793,6 +797,7 @@ dependencies = [
  "tracing",
  "uuid",
  "which 7.0.3",
+ "windows-sys 0.61.2",
  "zip 2.4.2",
 ]
 

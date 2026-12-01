@@ -38,10 +38,11 @@ use aionui_db::models::{
 use aionui_db::{
     ConversationFilters, ConversationRowUpdate, CreateAcpSessionParams, DbError, IAcpSessionRepository,
     IAgentMetadataRepository, IAssistantDefinitionRepository, IAssistantOverlayRepository,
-    IAssistantPreferenceRepository, IConversationRepository, MessageRowUpdate, MessageSearchRow, PersistedSessionState,
-    SaveRuntimeStateParams, SqliteAssistantDefinitionRepository, SqliteAssistantOverlayRepository,
-    SqliteAssistantPreferenceRepository, UpdateAgentAvailabilitySnapshotParams, UpsertAssistantDefinitionParams,
-    UpsertAssistantOverlayParams, UpsertAssistantPreferenceParams, UpsertConversationAssistantSnapshotParams,
+    IAssistantPreferenceRepository, IConversationRepository, ISkillRepository, MessageRowUpdate, MessageSearchRow,
+    PersistedSessionState, SaveRuntimeStateParams, SqliteAssistantDefinitionRepository,
+    SqliteAssistantOverlayRepository, SqliteAssistantPreferenceRepository, SqliteSkillRepository,
+    UpdateAgentAvailabilitySnapshotParams, UpsertAssistantDefinitionParams, UpsertAssistantOverlayParams,
+    UpsertAssistantPreferenceParams, UpsertConversationAssistantSnapshotParams, UpsertSkillParams,
     init_database_memory,
 };
 use aionui_db::{MessagePageCursor, MessagePageDirection, MessagePageParams, MessagePageResult};
@@ -51,7 +52,7 @@ use serde_json::json;
 use tokio::sync::{Notify, broadcast};
 
 use crate::service::ConversationService;
-use crate::skill_resolver::{FixedSkillResolver, ResolvedAgentSkill, SkillResolver};
+use crate::skill_resolver::{ExtensionSkillResolver, FixedSkillResolver, ResolvedAgentSkill, SkillResolver};
 use crate::{ConversationAgentTurnRequest, ConversationAgentTurnStatus, ConversationError};
 
 #[path = "service_test/acp_error_recovery_test.rs"]
@@ -8373,6 +8374,136 @@ async fn create_prefers_snapshot_runtime_identity_over_legacy_extra_identity() {
     assert_eq!(create_calls[0].agent_id, "8e1acf31");
     assert_eq!(create_calls[0].agent_source, "builtin");
     assert_eq!(create_calls[0].agent_id, "8e1acf31");
+}
+
+#[tokio::test]
+async fn create_excludes_deleted_skills_from_auto_and_fixed_assistant_selections() {
+    for mode in ["auto", "fixed"] {
+        let tmp = tempfile::tempdir().unwrap();
+        let paths = Arc::new(aionui_extension::resolve_skill_paths(tmp.path(), tmp.path()));
+        let db = init_database_memory().await.unwrap();
+        let user = "user-1";
+        seed_test_user(db.pool(), user).await;
+        let skill_repo = Arc::new(SqliteSkillRepository::new(db.pool().clone()));
+        let selected = ["file-reader", "officecli"];
+        for name in selected {
+            let root = tmp.path().join(name);
+            std::fs::create_dir(&root).unwrap();
+            std::fs::write(
+                root.join("SKILL.md"),
+                format!("---\nname: {name}\ndescription: Test skill\n---\nTest instructions"),
+            )
+            .unwrap();
+            skill_repo
+                .upsert_for_user(
+                    user,
+                    UpsertSkillParams {
+                        name,
+                        description: Some("Test skill"),
+                        path: root.to_str().unwrap(),
+                        source: "user",
+                        enabled: true,
+                    },
+                )
+                .await
+                .unwrap();
+        }
+        let resolver = Arc::new(ExtensionSkillResolver::new(paths.clone(), skill_repo.clone()));
+        let dispatcher = Arc::new(StaticAssistantDispatcher {
+            rules: std::collections::HashMap::from([("preset-skills".into(), "assistant rules".into())]),
+        });
+        let (svc, _, repo, definitions, _, preferences) =
+            make_service_with_assistant_support(resolver.clone(), dispatcher).await;
+        let fixed_skills = r#"["file-reader","officecli"]"#;
+        definitions
+            .upsert(&UpsertAssistantDefinitionParams {
+                id: "asstdef_preset_skills",
+                assistant_id: "preset-skills",
+                source: "builtin",
+                owner_type: "system",
+                source_ref: Some("preset-skills"),
+                name: "Skill selection",
+                name_i18n: "{}",
+                description: None,
+                description_i18n: "{}",
+                avatar_type: "emoji",
+                avatar_value: None,
+                agent_id: "claude",
+                rule_resource_type: "builtin_asset",
+                rule_resource_ref: Some("preset-skills"),
+                recommended_prompts: "[]",
+                recommended_prompts_i18n: "{}",
+                default_model_mode: "auto",
+                default_model_value: None,
+                default_permission_mode: "auto",
+                default_permission_value: None,
+                default_thought_level_mode: "auto",
+                default_thought_level_value: None,
+                default_skills_mode: mode,
+                default_skill_ids: if mode == "fixed" { fixed_skills } else { "[]" },
+                custom_skill_names: "[]",
+                default_disabled_builtin_skill_ids: "[]",
+                default_mcps_mode: "auto",
+                default_mcp_ids: "[]",
+            })
+            .await
+            .unwrap();
+        let workspace = tmp.path().join("workspace");
+        std::fs::create_dir(&workspace).unwrap();
+        let request = json!({
+            "type": "acp",
+            "name": "skill selection",
+            "assistant": {"id": "preset-skills", "locale": "en-US"},
+            "extra": {"workspace": workspace, "backend": "claude"}
+        });
+        let mut old_request = request.clone();
+        if mode == "auto" {
+            old_request["assistant"]["conversation_overrides"] = json!({"skill_ids": selected});
+        }
+        let old = svc
+            .create(user, serde_json::from_value(old_request).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(old.extra["skills"], json!(selected), "{mode}");
+
+        aionui_extension::skill_service::delete_skill_with_repo_for_user(
+            &paths,
+            skill_repo.as_ref(),
+            user,
+            "file-reader",
+        )
+        .await
+        .unwrap();
+        let new = svc
+            .create(user, serde_json::from_value(request).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(new.extra["skills"], json!(["officecli"]), "{mode}");
+        let snapshot = repo.get_assistant_snapshot(user, &new.id).await.unwrap().unwrap();
+        assert_eq!(snapshot.resolved_skill_ids, r#"["officecli"]"#, "{mode}");
+        let preference = preferences
+            .get_for_user(user, "asstdef_preset_skills")
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            preference.last_skill_ids,
+            if mode == "auto" { r#"["officecli"]"# } else { "[]" },
+            "{mode}"
+        );
+
+        // The runtime uses the names saved on each conversation.
+        for (id, expected) in [(&old.id, selected.as_slice()), (&new.id, &["officecli"][..])] {
+            let saved = svc.get(user, id).await.unwrap();
+            let names: Vec<String> = serde_json::from_value(saved.extra["skills"].clone()).unwrap();
+            let loaded = resolver.load_skill_bodies_for_user(user, &names).await;
+            assert_eq!(
+                loaded.iter().map(|skill| skill.name.as_str()).collect::<Vec<_>>(),
+                expected,
+                "{mode}"
+            );
+        }
+    }
 }
 
 #[tokio::test]

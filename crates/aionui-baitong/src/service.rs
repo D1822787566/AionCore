@@ -10,9 +10,7 @@
 
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
-
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, OwnedMutexGuard};
 
 use aionui_api_types::{
     BaitongAdapterAction, BaitongAdapterActionResponse, BaitongAdapterState, BaitongAdapterStatus,
@@ -51,16 +49,17 @@ struct ConfigVersion {
     last_applied_at: Option<String>,
 }
 
+enum StartupRestore {
+    Pending,
+    Complete,
+    Failed(String),
+}
+
 pub struct BaitongService {
     supervisor: Arc<AdapterSupervisor>,
     version: Mutex<ConfigVersion>,
     /// Directory handed to the adapter as `BAITONG_CONFIG_DIR`.
     config_dir: PathBuf,
-    /// One-shot launch-time restore. The first status read after startup may
-    /// start the adapter so persisted credentials and cookie state become
-    /// visible again; every later status read only reports. Cleared by `logout`
-    /// and by an explicit `stop`, so a poll never silently undoes that choice.
-    pending_restore: AtomicBool,
     /// Set once at construction. `None` in tests and in any composition that
     /// does not wire providers.
     managed_sink: Option<Arc<dyn ManagedProviderSink>>,
@@ -69,6 +68,9 @@ pub struct BaitongService {
     /// Legacy observed-state cache. Session preparation reads saved settings
     /// through `vision_configuration` instead of relying on this cache.
     vision_mcp: Mutex<Option<VisionMcp>>,
+    diagnostic_state: std::sync::RwLock<Option<serde_json::Value>>,
+    /// Serialize account mutations and observations, including startup restore.
+    account_operation: Arc<Mutex<StartupRestore>>,
 }
 
 impl BaitongService {
@@ -77,9 +79,10 @@ impl BaitongService {
             supervisor,
             version: Mutex::new(ConfigVersion::default()),
             config_dir,
-            pending_restore: AtomicBool::new(true),
             managed_sink: None,
             vision_mcp: Mutex::new(None),
+            diagnostic_state: std::sync::RwLock::new(None),
+            account_operation: Arc::new(Mutex::new(StartupRestore::Pending)),
         }
     }
 
@@ -87,6 +90,14 @@ impl BaitongService {
     pub fn with_managed_provider(mut self, sink: Arc<dyn ManagedProviderSink>) -> Self {
         self.managed_sink = Some(sink);
         self
+    }
+
+    /// Cached state from the last real observation; no startup, refresh or network I/O.
+    pub fn diagnostic_snapshot(&self) -> Option<serde_json::Value> {
+        self.diagnostic_state
+            .read()
+            .unwrap_or_else(|error| error.into_inner())
+            .clone()
     }
 
     pub fn config_dir(&self) -> &PathBuf {
@@ -103,9 +114,12 @@ impl BaitongService {
 
     /// Read saved vision settings from the control service, independently of API readiness.
     /// Unlike `status`, failures never become a synthetic default configuration.
-    pub async fn vision_configuration(&self) -> Result<Option<VisionMcp>, BaitongError> {
-        if self.pending_restore.load(Ordering::SeqCst) {
-            self.status().await?;
+    pub async fn vision_configuration(self: &Arc<Self>) -> Result<Option<VisionMcp>, BaitongError> {
+        let operation = self.account_operation.clone().lock_owned().await;
+        if matches!(*operation, StartupRestore::Pending) {
+            self.restore_startup(operation).await?;
+        } else {
+            drop(operation);
         }
         let client = self
             .client_if_running()
@@ -160,39 +174,76 @@ impl BaitongService {
     /// again after a restart. It never fails for adapter problems — an
     /// unreachable adapter is reported as `unavailable` with `last_error`, not
     /// as an HTTP error, because the settings page must still render.
-    pub async fn status(&self) -> Result<BaitongStatusResponse, BaitongError> {
-        // One restore attempt only: a failed spawn must not turn every status
-        // poll into another spawn attempt.
-        if self.pending_restore.swap(false, Ordering::SeqCst) {
-            return match self.client().await {
-                Ok(client) => match client.state().await {
-                    Ok(state) => {
-                        let status = self.compose(state, true).await;
-                        // Restore publishes content but never re-enables: the
-                        // user's "off" choice survives a restart, and the row
-                        // they already had comes back with their model toggles.
-                        self.publish_managed(&status, None).await;
-                        Ok(status)
+    pub async fn status(self: &Arc<Self>) -> Result<BaitongStatusResponse, BaitongError> {
+        let mut operation = self.account_operation.clone().lock_owned().await;
+        if matches!(*operation, StartupRestore::Pending) {
+            return self.restore_startup(operation).await;
+        }
+        Ok(self.observe_status(&mut operation).await)
+    }
+
+    async fn restore_startup(
+        self: &Arc<Self>,
+        mut operation: OwnedMutexGuard<StartupRestore>,
+    ) -> Result<BaitongStatusResponse, BaitongError> {
+        let service = self.clone();
+        // The task owns the operation lock and outlives a cancelled caller.
+        // Other queries and explicit login/logout still wait for the same attempt.
+        tokio::spawn(async move {
+            *operation = StartupRestore::Complete;
+            let outcome = async { service.client().await?.state().await }.await;
+            match outcome {
+                Ok(state) => {
+                    let status = service.compose(state, true).await;
+                    // Restore publishes the catalog and preserves the enable setting.
+                    service.publish_managed(&status, None).await;
+                    status
+                }
+                Err(error) => {
+                    tracing::warn!(
+                        code = error.code(),
+                        stage = "baitong.restore",
+                        "baitong startup restore failed"
+                    );
+                    let message = error.to_string();
+                    *operation = StartupRestore::Failed(message.clone());
+                    service.stopped_view(Some(message)).await
+                }
+            }
+        })
+        .await
+        .map_err(|error| BaitongError::Internal(format!("startup restore task failed: {error}")))
+    }
+
+    /// Terminal registration observes without initiating startup restore.
+    pub async fn observed_status(&self) -> BaitongStatusResponse {
+        let mut operation = self.account_operation.lock().await;
+        self.observe_status(&mut operation).await
+    }
+
+    async fn observe_status(&self, operation: &mut StartupRestore) -> BaitongStatusResponse {
+        if let Some(client) = self.client_if_running().await {
+            return match client.state().await {
+                Ok(state) => {
+                    if matches!(operation, StartupRestore::Failed(_)) {
+                        *operation = StartupRestore::Complete;
                     }
-                    Err(BaitongError::Unreachable(error)) => Ok(self.stopped_view(Some(error)).await),
-                    Err(error) => Ok(self.stopped_view(Some(error.to_string())).await),
-                },
-                Err(error) => Ok(self.stopped_view(Some(error.to_string())).await),
+                    self.compose(state, true).await
+                }
+                Err(BaitongError::Unreachable(error)) => self.stopped_view(Some(error)).await,
+                Err(error) => self.stopped_view(Some(error.to_string())).await,
             };
         }
-
-        if let Some(client) = self.client_if_running().await {
-            match client.state().await {
-                Ok(state) => return Ok(self.compose(state, true).await),
-                Err(BaitongError::Unreachable(error)) => return Ok(self.stopped_view(Some(error)).await),
-                Err(error) => return Ok(self.stopped_view(Some(error.to_string())).await),
-            }
-        }
-        Ok(self.stopped_view(None).await)
+        let error = match operation {
+            StartupRestore::Failed(error) => Some(error.clone()),
+            _ => None,
+        };
+        self.stopped_view(error).await
     }
 
     /// `POST /api/baitong/auth/login`.
     pub async fn login(&self, account: &str, password: &str) -> Result<BaitongStatusResponse, BaitongError> {
+        let mut operation = self.account_operation.lock().await;
         let account = account.trim();
         if account.is_empty() {
             return Err(BaitongError::BadRequest("account is required".to_string()));
@@ -203,6 +254,7 @@ impl BaitongService {
 
         let client = self.client().await?;
         let state = client.login(account, password).await?;
+        *operation = StartupRestore::Complete;
         let status = self.compose(state, true).await;
         // Login is the one place that turns the provider on: logging in means
         // "I want Baitong models", and logging out is how you turn them off.
@@ -215,6 +267,7 @@ impl BaitongService {
     /// Never returns an HTTP error for credential/network problems: the UI must
     /// branch on `status` while keeping the work surface mounted.
     pub async fn refresh(&self) -> Result<BaitongRefreshResponse, BaitongError> {
+        let _operation = self.account_operation.lock().await;
         // Refreshing is the recovery path for an expired cookie, so it may
         // start the adapter too — a stopped adapter is not "no credentials".
         let client = match self.client().await {
@@ -254,11 +307,17 @@ impl BaitongService {
 
     /// `POST /api/baitong/logout` — clear credentials and stop the adapter.
     pub async fn logout(&self) -> Result<BaitongStatusResponse, BaitongError> {
+        let mut operation = self.account_operation.lock().await;
         if let Some(client) = self.client_if_running().await {
-            let _ = client.clear_credentials().await;
+            let state = client.clear_credentials().await?;
+            if state.credentials.state != "absent" || state.credentials.account.is_some() {
+                return Err(BaitongError::Adapter("credential cleanup was not confirmed".into()));
+            }
+        } else {
+            self.supervisor.clear_credentials_once().await?;
         }
-        let _ = self.supervisor.stop().await;
-        self.pending_restore.store(false, Ordering::SeqCst);
+        self.supervisor.stop().await?;
+        *operation = StartupRestore::Complete;
         self.vision_mcp.lock().await.take();
         {
             let mut version = self.version.lock().await;
@@ -271,6 +330,7 @@ impl BaitongService {
 
     /// `PUT /api/baitong/config`.
     pub async fn update_config(&self, update: BaitongConfigUpdate) -> Result<BaitongConfigResponse, BaitongError> {
+        let _operation = self.account_operation.lock().await;
         {
             let version = self.version.lock().await;
             if let Some(expected) = update.expected_version
@@ -321,10 +381,11 @@ impl BaitongService {
         &self,
         action: BaitongAdapterAction,
     ) -> Result<BaitongAdapterActionResponse, BaitongError> {
+        let mut operation = self.account_operation.lock().await;
         match action {
             BaitongAdapterAction::Stop => {
-                let _ = self.supervisor.stop().await;
-                self.pending_restore.store(false, Ordering::SeqCst);
+                self.supervisor.stop().await?;
+                *operation = StartupRestore::Complete;
                 self.vision_mcp.lock().await.take();
                 return Ok(BaitongAdapterActionResponse {
                     state: self.stopped_view(None).await,
@@ -458,6 +519,12 @@ impl BaitongService {
             None
         };
         *self.vision_mcp.lock().await = cached;
+        *self.diagnostic_state.write().unwrap_or_else(|error| error.into_inner()) = Some(serde_json::json!({
+            "session_state": status.session.state, "cookie_state": status.session.cookie_state,
+            "credential_state": status.session.credential_state, "credential_revision": "unknown", "observation_timestamp_ms": aionui_common::now_ms(),
+            "observation_source": "core_cached_status", "port": status.adapter.port,
+            "managed": status.adapter.managed, "running": status.adapter.state == BaitongAdapterState::Running,
+        }));
 
         status
     }
@@ -470,6 +537,11 @@ impl BaitongService {
         // unreachable status read), so a later session build cannot be handed a
         // URL to a port nobody listens on.
         self.vision_mcp.lock().await.take();
+        *self.diagnostic_state.write().unwrap_or_else(|error| error.into_inner()) = Some(serde_json::json!({
+            "session_state": "unknown", "cookie_state": "unknown", "credential_state": "unknown",
+            "credential_revision": "unknown", "observation_timestamp_ms": aionui_common::now_ms(),
+            "observation_source": "core_cached_status", "managed": true, "running": false,
+        }));
         BaitongStatusResponse {
             adapter: BaitongAdapterStatus {
                 // A failed spawn is reported as `unavailable` so the UI can

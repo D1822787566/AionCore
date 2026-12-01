@@ -6,6 +6,7 @@
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use axum::http::StatusCode;
 use axum::routing::{get, post, put};
@@ -14,7 +15,7 @@ use serde_json::{Value, json};
 
 use aionui_api_types::{
     BAITONG_API_KEY_SENTINEL, BAITONG_PLATFORM, BAITONG_PROVIDER_ID, BAITONG_VISION_MCP_NAME, BaitongAdapterState,
-    BaitongConfigUpdate, ModelImageInputCapability,
+    BaitongConfigUpdate, BaitongCredentialState, ModelImageInputCapability,
 };
 use aionui_baitong::{
     AdapterLaunch, AdapterSupervisor, BaitongService, ManagedProviderSink, ManagedSpec, spec_from_status,
@@ -138,7 +139,11 @@ async fn spawn_fake_adapter(vision_mcp_enabled: bool) -> u16 {
         }
         (StatusCode::OK, Json(json!({ "state": state_body(vision_mcp_enabled) })))
     };
-    let clear = move || async move { (StatusCode::OK, Json(json!({ "state": state_body(vision_mcp_enabled) }))) };
+    let clear = move || async move {
+        let mut state = state_body(vision_mcp_enabled);
+        state["credentials"] = json!({ "state": "absent", "account": null, "cookie_state": "unknown" });
+        (StatusCode::OK, Json(json!({ "state": state })))
+    };
     let config = move || async move {
         (
             StatusCode::OK,
@@ -184,6 +189,78 @@ fn service_without_adapter(dir: &std::path::Path) -> BaitongService {
         Arc::new(AdapterSupervisor::new(launch, dir.to_path_buf())),
         dir.to_path_buf(),
     )
+}
+
+#[tokio::test]
+async fn cancelled_first_status_does_not_cancel_startup_restore() {
+    let dir = tempfile::tempdir().unwrap();
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    drop(listener);
+    std::fs::write(dir.path().join("state.json"), state_body(true).to_string()).unwrap();
+    std::fs::write(
+        dir.path().join("adapter.py"),
+        r#"
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+import os
+
+class Control(BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path == '/control/health':
+            self.send_response(200 if Path('allow-ready').exists() else 503)
+            self.end_headers()
+        elif self.path == '/control/state':
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(Path('state.json').read_bytes())
+        else:
+            self.send_error(404)
+
+with HTTPServer(('127.0.0.1', int(os.environ['BAITONG_CONTROL_PORT'])), Control) as server:
+    Path('started').touch()
+    server.serve_forever()
+"#,
+    )
+    .unwrap();
+    let supervisor = Arc::new(
+        AdapterSupervisor::new(
+            AdapterLaunch {
+                program: PathBuf::from(if cfg!(windows) { "python" } else { "python3" }),
+                args: vec!["-B".into(), "adapter.py".into()],
+                cwd: Some(dir.path().to_path_buf()),
+            },
+            dir.path().to_path_buf(),
+        )
+        .with_control_port(port),
+    );
+    let sink = Arc::new(Recorder::default());
+    let service =
+        Arc::new(BaitongService::new(supervisor, dir.path().to_path_buf()).with_managed_provider(sink.clone()));
+    let first = tokio::spawn({
+        let service = service.clone();
+        async move { service.status().await }
+    });
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while !dir.path().join("started").exists() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("fixture must start before cancellation");
+    first.abort();
+    assert!(first.await.unwrap_err().is_cancelled());
+    std::fs::write(dir.path().join("allow-ready"), "").unwrap();
+
+    let result = tokio::time::timeout(Duration::from_secs(5), service.status()).await;
+    service.shutdown().await;
+    let status = result.expect("restore did not finish").unwrap();
+    assert_eq!(status.session.credential_state, BaitongCredentialState::Ready);
+    assert_eq!(sink.upserts().len(), 1);
+    assert!(
+        sink.enabled_flips().is_empty(),
+        "restore must honor manual provider disable"
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -332,7 +409,7 @@ async fn status_restore_publishes_content_but_never_toggles_enabled() {
     let port = spawn_fake_adapter(true).await;
     let (service, _dir) = service_on(port).await;
     let recorder = Arc::new(Recorder::default());
-    let service = service.with_managed_provider(recorder.clone());
+    let service = Arc::new(service.with_managed_provider(recorder.clone()));
 
     // First status read is the launch-time restore.
     service.status().await.unwrap();
@@ -357,14 +434,14 @@ async fn logout_disables_without_publishing_content() {
 }
 
 #[tokio::test]
-async fn logout_disables_even_when_the_adapter_is_not_running() {
+async fn logout_cleanup_failure_does_not_disable_or_claim_success() {
     let dir = tempfile::tempdir().unwrap();
     let recorder = Arc::new(Recorder::default());
     let service = service_without_adapter(dir.path()).with_managed_provider(recorder.clone());
 
-    service.logout().await.expect("logout must not fail");
-
-    assert_eq!(recorder.enabled_flips(), vec![false]);
+    let error = service.logout().await.expect_err("stopped cleanup must be confirmed");
+    assert_eq!(error.code(), "BAITONG_ADAPTER_ERROR");
+    assert!(recorder.enabled_flips().is_empty());
     assert!(recorder.upserts().is_empty());
 }
 
@@ -414,7 +491,7 @@ async fn vision_endpoint_carries_the_adapter_switch() {
 #[tokio::test]
 async fn status_on_a_dead_adapter_clears_the_vision_endpoint() {
     let dir = tempfile::tempdir().unwrap();
-    let service = service_without_adapter(dir.path());
+    let service = Arc::new(service_without_adapter(dir.path()));
 
     let status = service.status().await.unwrap();
     assert_eq!(status.adapter.state, BaitongAdapterState::Unavailable);
@@ -426,6 +503,7 @@ async fn status_on_a_dead_adapter_clears_the_vision_endpoint() {
 async fn vision_configuration_reads_saved_settings_before_any_status_poll() {
     let port = spawn_fake_adapter(true).await;
     let (service, _dir) = service_on(port).await;
+    let service = Arc::new(service);
     assert!(service.vision_mcp().await.is_none(), "baseline cache starts empty");
     let saved = service.vision_configuration().await.unwrap().unwrap();
     assert_eq!(saved.url, "http://127.0.0.1:8102/mcp");
@@ -436,6 +514,7 @@ async fn vision_configuration_reads_saved_settings_before_any_status_poll() {
 async fn vision_configuration_honors_disable_and_explicit_stop() {
     let port = spawn_fake_adapter(false).await;
     let (service, _dir) = service_on(port).await;
+    let service = Arc::new(service);
     assert!(service.vision_configuration().await.unwrap().is_none());
     service
         .adapter_action(aionui_api_types::BaitongAdapterAction::Stop)
@@ -470,6 +549,7 @@ async fn vision_configuration_uses_saved_port_without_running_models() {
         axum::serve(listener, app).await.unwrap();
     });
     let (service, _dir) = service_on(port).await;
+    let service = Arc::new(service);
     assert_eq!(
         service.vision_configuration().await.unwrap().unwrap().url,
         "http://127.0.0.1:19123/mcp"

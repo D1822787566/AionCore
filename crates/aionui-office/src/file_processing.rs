@@ -7,15 +7,14 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
-use zip::ZipArchive;
 
 use super::file_processing_runtime::{close_officecli, failure, hssf, verify_officecli};
 use super::file_processing_types::{
     FileProcessingContext, FileProcessingError, FinishInput, InspectInput, PrepareInput, ProcessingRecord, WriteInput,
 };
 
-const MAX_FILE_BYTES: u64 = 256 * 1024 * 1024;
-const PREFIX: &str = ".aion-file-";
+pub(super) const MAX_FILE_BYTES: u64 = 256 * 1024 * 1024;
+pub(super) const PREFIX: &str = ".aion-file-";
 
 pub async fn execute_file_operation(
     context: &FileProcessingContext,
@@ -41,11 +40,11 @@ fn parse<T: DeserializeOwned>(input: Value) -> Result<T, FileProcessingError> {
     serde_json::from_value(input).map_err(|error| failure("file_input_invalid", error.to_string()))
 }
 
-fn io(error: std::io::Error) -> FileProcessingError {
+pub(super) fn io(error: std::io::Error) -> FileProcessingError {
     failure("file_io_failed", error.to_string())
 }
 
-fn root(context: &FileProcessingContext) -> Result<PathBuf, FileProcessingError> {
+pub(super) fn root(context: &FileProcessingContext) -> Result<PathBuf, FileProcessingError> {
     let root = context.task_directory.canonicalize().map_err(io)?;
     if !root.is_dir() {
         return Err(failure("file_context_invalid", "task directory is not a directory"));
@@ -53,7 +52,7 @@ fn root(context: &FileProcessingContext) -> Result<PathBuf, FileProcessingError>
     Ok(root)
 }
 
-fn no_link(path: &Path) -> Result<(), FileProcessingError> {
+pub(super) fn no_link(path: &Path) -> Result<(), FileProcessingError> {
     let metadata = fs::symlink_metadata(path).map_err(io)?;
     let linked = metadata.file_type().is_symlink();
     #[cfg(windows)]
@@ -70,7 +69,7 @@ fn no_link(path: &Path) -> Result<(), FileProcessingError> {
     Ok(())
 }
 
-fn regular_file(path: &Path) -> Result<(), FileProcessingError> {
+pub(super) fn regular_file(path: &Path) -> Result<(), FileProcessingError> {
     no_link(path)?;
     let metadata = path.metadata().map_err(io)?;
     if !metadata.is_file() || metadata.len() > MAX_FILE_BYTES {
@@ -82,7 +81,7 @@ fn regular_file(path: &Path) -> Result<(), FileProcessingError> {
     Ok(())
 }
 
-fn hash(path: &Path) -> Result<String, FileProcessingError> {
+pub(super) fn hash(path: &Path) -> Result<String, FileProcessingError> {
     regular_file(path)?;
     let mut file = File::open(path).map_err(io)?;
     let mut digest = Sha256::new();
@@ -97,58 +96,52 @@ fn hash(path: &Path) -> Result<String, FileProcessingError> {
     Ok(format!("{:x}", digest.finalize()))
 }
 
-fn copy_new(source: &Path, target: &Path) -> Result<(), FileProcessingError> {
+pub(super) fn copy_new(source: &Path, target: &Path) -> Result<String, FileProcessingError> {
     let mut source = File::open(source).map_err(io)?;
     let mut target = OpenOptions::new()
         .write(true)
         .create_new(true)
         .open(target)
         .map_err(io)?;
-    std::io::copy(&mut Read::by_ref(&mut source).take(MAX_FILE_BYTES + 1), &mut target).map_err(io)?;
-    if target.metadata().map_err(io)?.len() > MAX_FILE_BYTES {
-        return Err(failure("file_size_invalid", "input grew beyond 256 MiB"));
-    }
-    target.sync_all().map_err(io)
-}
-
-fn format(path: &Path) -> Result<&'static str, FileProcessingError> {
-    let mut file = File::open(path).map_err(io)?;
-    let mut header = [0u8; 8];
-    let count = file.read(&mut header).map_err(io)?;
-    if count == 8 && header == [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1] {
-        return Ok("xls");
-    }
-    let mut archive = ZipArchive::new(File::open(path).map_err(io)?).map_err(|_| {
-        failure(
-            "file_format_unsupported",
-            "file is not readable OLE2 or Office Open XML; verify the local preparation trigger",
-        )
-    })?;
-    for (entry, name) in [
-        ("xl/workbook.xml", "xlsx"),
-        ("word/document.xml", "docx"),
-        ("ppt/presentation.xml", "pptx"),
-    ] {
-        if archive.by_name(entry).is_ok() {
-            return Ok(name);
+    let mut digest = Sha256::new();
+    let mut buffer = [0u8; 65536];
+    let mut total = 0u64;
+    loop {
+        let count = source.read(&mut buffer).map_err(io)?;
+        if count == 0 {
+            break;
         }
+        total += count as u64;
+        if total > MAX_FILE_BYTES {
+            return Err(failure("file_size_invalid", "input grew beyond 256 MiB"));
+        }
+        digest.update(&buffer[..count]);
+        target.write_all(&buffer[..count]).map_err(io)?;
     }
-    Err(failure("file_format_unsupported", "unsupported Office format"))
+    target.sync_all().map_err(io)?;
+    Ok(format!("{:x}", digest.finalize()))
 }
 
-fn working(dir: &Path, record: &ProcessingRecord) -> PathBuf {
-    dir.join(format!("working.{}", record.format))
+pub(super) fn working(dir: &Path, record: &ProcessingRecord) -> PathBuf {
+    match &record.working_name {
+        Some(name) => dir.join("work").join(name),
+        None => dir.join(format!("working.{}", record.format)),
+    }
 }
 
-fn save_record(dir: &Path, record: &ProcessingRecord) -> Result<(), FileProcessingError> {
+pub(super) fn save_record(dir: &Path, record: &ProcessingRecord) -> Result<(), FileProcessingError> {
     let next = dir.join("record.next");
-    if next.exists() {
-        no_link(&next)?;
+    match fs::symlink_metadata(&next) {
+        Ok(_) => {
+            regular_file(&next)?;
+            fs::remove_file(&next).map_err(io)?;
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(io(error)),
     }
     let mut file = OpenOptions::new()
         .write(true)
-        .create(true)
-        .truncate(true)
+        .create_new(true)
         .open(&next)
         .map_err(io)?;
     file.write_all(&serde_json::to_vec_pretty(record).map_err(|e| failure("file_record_invalid", e.to_string()))?)
@@ -158,7 +151,10 @@ fn save_record(dir: &Path, record: &ProcessingRecord) -> Result<(), FileProcessi
     fs::rename(next, dir.join("record.json")).map_err(io)
 }
 
-fn load(context: &FileProcessingContext, id: &str) -> Result<(PathBuf, ProcessingRecord, File), FileProcessingError> {
+pub(super) fn load(
+    context: &FileProcessingContext,
+    id: &str,
+) -> Result<(PathBuf, ProcessingRecord, File), FileProcessingError> {
     let suffix = id
         .strip_prefix(PREFIX)
         .ok_or_else(|| failure("file_processing_id_invalid", "invalid processing id"))?;
@@ -173,15 +169,19 @@ fn load(context: &FileProcessingContext, id: &str) -> Result<(PathBuf, Processin
     let dir = task_root.join(id);
     no_link(&dir)?;
     let lock_path = dir.join("operation.lock");
-    if lock_path.exists() {
-        no_link(&lock_path)?;
-    }
+    let existing_lock = match fs::symlink_metadata(&lock_path) {
+        Ok(_) => {
+            regular_file(&lock_path)?;
+            true
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => false,
+        Err(error) => return Err(io(error)),
+    };
     let lock = OpenOptions::new()
         .read(true)
         .write(true)
-        .create(true)
-        .truncate(false)
-        .open(lock_path)
+        .create_new(!existing_lock)
+        .open(&lock_path)
         .map_err(io)?;
     lock.try_lock().map_err(|_| {
         failure(
@@ -193,7 +193,7 @@ fn load(context: &FileProcessingContext, id: &str) -> Result<(PathBuf, Processin
     regular_file(&record_path)?;
     let record: ProcessingRecord = serde_json::from_slice(&fs::read(record_path).map_err(io)?)
         .map_err(|_| failure("file_record_invalid", "processing record is invalid"))?;
-    if record.version != 1
+    if ![1, 2].contains(&record.version)
         || record.user_id != context.user_id
         || record.conversation_id != context.conversation_id
         || record.task_directory != task_root
@@ -204,6 +204,7 @@ fn load(context: &FileProcessingContext, id: &str) -> Result<(PathBuf, Processin
             "processing record does not belong to this conversation and task directory",
         ));
     }
+    validate_record_paths(&dir, &record)?;
     if let Some(final_path) = &record.final_path
         && (final_path.parent() != Some(task_root.as_path()) || final_path == &record.source_path)
     {
@@ -233,79 +234,14 @@ async fn verify(
 }
 
 async fn prepare(context: &FileProcessingContext, input: PrepareInput) -> Result<Value, FileProcessingError> {
-    if !input.source_path.is_absolute() {
-        return Err(failure("file_source_invalid", "source_path must be absolute"));
-    }
-    let source = input.source_path.canonicalize().map_err(io)?;
-    regular_file(&source)?;
-    let extension = source
-        .extension()
-        .and_then(|v| v.to_str())
-        .unwrap_or("")
-        .to_ascii_lowercase();
-    if !["xls", "xlsx", "docx", "pptx"].contains(&extension.as_str()) {
-        return Err(failure(
-            "file_format_unsupported",
-            "this edit workflow supports XLS, XLSX, DOCX and PPTX; existing readers remain separate",
-        ));
-    }
-    let task_directory = root(context)?;
-    let id = format!("{PREFIX}{}", Uuid::now_v7());
-    let dir = task_directory.join(&id);
-    fs::create_dir(&dir).map_err(io)?;
-    let path = dir.join(format!("working.{extension}"));
-    let mut record = ProcessingRecord {
-        version: 1,
-        user_id: context.user_id.clone(),
-        conversation_id: context.conversation_id.clone(),
-        task_directory,
-        source_path: source.clone(),
-        source_sha256: hash(&source)?,
-        working_sha256: String::new(),
-        format: extension.clone(),
-        recalculation: "not_run".into(),
-        changes: Vec::new(),
-        final_path: None,
-        final_sha256: None,
-        accepted_uncalculated: false,
-    };
-    // This ports the existing MCP's local read/write step. The intranet trigger is verified separately.
-    copy_new(&source, &path)?;
-    record.working_sha256 = hash(&path)?;
-    save_record(&dir, &record)?;
-    let result = async {
-        let actual = format(&path)?;
-        if actual != extension {
-            return Err(failure(
-                "file_format_mismatch",
-                format!("extension {extension} does not match the detected {actual} container"),
-            ));
-        }
-        verify(context, &path, &record, &[]).await
-    }
-    .await;
-    let metadata = result.map_err(|mut error| {
-        error.execution = "succeeded";
-        error.data = Box::new(
-            json!({"processing_id":id,"working_path":path,"working_sha256":record.working_sha256,
-            "prepare":"saved","readback":"failed","cleanup":"not_run","intranet_trigger":"pending_verification"}),
-        );
-        error
-    })?;
-    tracing::info!(processing_id = %id, format = %extension, "File working copy prepared");
-    Ok(
-        json!({"processing_id":id,"working_path":path,"working_sha256":record.working_sha256,
-        "source_sha256":record.source_sha256,"format":extension,"engine":if extension=="xls" {"hssf"} else {"officecli"},
-        "prepare":"passed","readback":"passed","cleanup":"not_run","metadata":metadata,
-        "preparation_method":"local_read_write","intranet_trigger":"pending_verification"}),
-    )
+    super::file_preparation::prepare(context, input).await
 }
 
 async fn inspect(context: &FileProcessingContext, input: InspectInput) -> Result<Value, FileProcessingError> {
-    if input.sheet.is_some() != input.range.is_some() {
+    if input.sheet.is_some() != input.range.is_some() || (input.state_only && input.sheet.is_some()) {
         return Err(failure(
             "file_input_invalid",
-            "sheet and range must be supplied together",
+            "sheet and range must be supplied together; state_only does not read cells",
         ));
     }
     let (dir, record, _lock) = load(context, &input.processing_id)?;
@@ -314,14 +250,34 @@ async fn inspect(context: &FileProcessingContext, input: InspectInput) -> Result
     let mut data = json!({"processing_id":input.processing_id,"working_path":path,"working_sha256":actual_hash,
         "recorded_sha256":record.working_sha256,"format":record.format,"recalculation":record.recalculation,
         "final_path":record.final_path,"final_sha256":record.final_sha256,
-        "requires_review":actual_hash.as_deref()!=Some(record.working_sha256.as_str()),"cleanup":"not_run"});
+        "requires_review":actual_hash.as_deref()!=Some(record.working_sha256.as_str()),
+        "readback":"not_run","cleanup":"not_run"});
+    if let Some(preparation) = &record.preparation {
+        data["preparation"] = json!(preparation);
+        data["prepare"] = json!(preparation.status);
+        data["stage"] = json!(preparation.stage);
+    }
+    if input.state_only
+        || record
+            .preparation
+            .as_ref()
+            .is_some_and(|state| state.status != "passed")
+    {
+        return Ok(data);
+    }
     if record.format == "xls" && path.exists() {
         let mut request = json!({"action":"inspect","path":path});
         if let (Some(sheet), Some(range)) = (input.sheet, input.range) {
             request["sheet"] = json!(sheet);
             request["range"] = json!(range);
         }
-        data["metadata"] = hssf(context.hssf_home.as_deref(), request).await?;
+        data["metadata"] = hssf(context.hssf_home.as_deref(), request).await.map_err(|mut error| {
+            data["readback"] = json!("failed");
+            error.execution = "failed";
+            error.data = Box::new(data.clone());
+            error
+        })?;
+        data["readback"] = json!("passed");
     } else if input.sheet.is_some() {
         return Err(failure(
             "file_engine_mismatch",
@@ -344,6 +300,7 @@ fn expected_hash(path: &Path, expected: &str) -> Result<String, FileProcessingEr
 
 async fn write_xls(context: &FileProcessingContext, input: WriteInput) -> Result<Value, FileProcessingError> {
     let (dir, mut record, _lock) = load(context, &input.processing_id)?;
+    ensure_prepared(&record)?;
     if record.format != "xls" || record.final_path.is_some() {
         return Err(failure(
             "file_state_invalid",
@@ -436,6 +393,7 @@ fn output_path(root: &Path, name: &str, format: &str) -> Result<PathBuf, FilePro
 
 async fn finish(context: &FileProcessingContext, input: FinishInput) -> Result<Value, FileProcessingError> {
     let (dir, mut record, _lock) = load(context, &input.processing_id)?;
+    ensure_prepared(&record)?;
     let path = working(&dir, &record);
     if input.checks.len() > 100
         || input
@@ -452,6 +410,7 @@ async fn finish(context: &FileProcessingContext, input: FinishInput) -> Result<V
         expected_hash(final_path, record.final_sha256.as_deref().unwrap_or(""))?;
         final_path.clone()
     } else {
+        // Earlier versions could prepare modern Office files. Let their recorded copies finish.
         if record.format != "xls" {
             if input.checks.is_empty() {
                 return Err(failure(
@@ -520,43 +479,136 @@ async fn finish(context: &FileProcessingContext, input: FinishInput) -> Result<V
     )
 }
 
-fn cleanup(dir: &Path, record: &ProcessingRecord) -> Result<(), FileProcessingError> {
+pub(super) fn valid_filename(name: &str) -> bool {
+    let path = Path::new(name);
+    !name.is_empty()
+        && path.components().count() == 1
+        && matches!(path.components().next(), Some(Component::Normal(_)))
+        && !name.chars().any(|c| c.is_control() || "<>:\"/\\|?*".contains(c))
+        && !name.ends_with([' ', '.'])
+}
+
+fn validate_record_paths(dir: &Path, record: &ProcessingRecord) -> Result<(), FileProcessingError> {
+    if record.version == 1 {
+        if record.working_name.is_some() || record.preparation.is_some() {
+            return Err(failure("file_record_invalid", "legacy record cannot contain new paths"));
+        }
+    } else {
+        let name = record
+            .working_name
+            .as_deref()
+            .filter(|name| valid_filename(name))
+            .ok_or_else(|| failure("file_record_invalid", "invalid working filename"))?;
+        let state = record
+            .preparation
+            .as_ref()
+            .ok_or_else(|| failure("file_record_invalid", "preparation record missing"))?;
+        if !valid_filename(&state.original_name)
+            || state.work_files.len() > 8
+            || state.root_files.len() > 4
+            || !state.work_files.iter().any(|item| item == name)
+            || state.work_files.iter().any(|item| !valid_filename(item))
+            || state
+                .root_files
+                .iter()
+                .any(|item| !valid_filename(item) || !item.starts_with("upload-"))
+        {
+            return Err(failure("file_record_invalid", "invalid preparation artifact list"));
+        }
+        let work_dir = dir.join("work");
+        if work_dir.try_exists().map_err(io)? {
+            no_link(&work_dir)?;
+        } else if record.final_path.is_none() {
+            return Err(failure("file_record_invalid", "working directory is missing"));
+        }
+    }
+    let path = working(dir, record);
+    if path.exists() {
+        regular_file(&path)?;
+    }
+    Ok(())
+}
+
+fn ensure_prepared(record: &ProcessingRecord) -> Result<(), FileProcessingError> {
+    if record
+        .preparation
+        .as_ref()
+        .is_some_and(|state| state.status != "passed")
+    {
+        return Err(failure(
+            "file_prepare_incomplete",
+            "preparation is incomplete; inspect the recorded stage first",
+        ));
+    }
+    Ok(())
+}
+
+pub(super) fn cleanup(dir: &Path, record: &ProcessingRecord) -> Result<(), FileProcessingError> {
     no_link(dir)?;
-    let work = format!("working.{}", record.format);
-    let names = [
-        work.as_str(),
-        "candidate.xls",
-        "record.next",
-        "record.json",
-        "operation.lock",
-    ];
-    // Unknown entries are retained rather than broadening cleanup to the whole tree.
+    validate_record_paths(dir, record)?;
+    let legacy = format!("working.{}", record.format);
+    let mut names = vec!["candidate.xls", "record.next", "record.json", "operation.lock"];
+    if let Some(state) = &record.preparation {
+        names.push("work");
+        names.extend(state.root_files.iter().map(String::as_str));
+        if dir.join("work").try_exists().map_err(io)? {
+            for entry in fs::read_dir(dir.join("work")).map_err(io)? {
+                let entry = entry.map_err(io)?;
+                if !state.work_files.iter().any(|name| entry.file_name() == name.as_str()) {
+                    return Err(failure("file_cleanup_incomplete", "unexpected working entry retained"));
+                }
+                regular_file(&entry.path())?;
+            }
+        }
+    } else {
+        names.push(&legacy);
+    }
+    // Validate the complete set before removing anything. Unknown entries survive.
     for entry in fs::read_dir(dir).map_err(io)? {
         let entry = entry.map_err(io)?;
-        if !names.iter().any(|n| entry.file_name() == *n) {
+        if !names.iter().any(|name| entry.file_name() == *name) {
             return Err(failure(
                 "file_cleanup_incomplete",
                 "unexpected temporary entry retained",
             ));
         }
         no_link(&entry.path())?;
-        if !entry.file_type().map_err(io)?.is_file() {
+        if entry.file_name() != "work" && !entry.file_type().map_err(io)?.is_file() {
             return Err(failure("file_cleanup_incomplete", "unexpected directory retained"));
         }
     }
-    for name in [
-        work.as_str(),
-        "candidate.xls",
-        "record.next",
-        "operation.lock",
-        "record.json",
-    ] {
+    if let Some(state) = &record.preparation {
+        for name in &state.work_files {
+            let path = dir.join("work").join(name);
+            if path.exists() {
+                fs::remove_file(path).map_err(io)?;
+            }
+        }
+        if dir.join("work").try_exists().map_err(io)? {
+            fs::remove_dir(dir.join("work")).map_err(io)?;
+        }
+    }
+    for name in names.iter().filter(|name| **name != "work" && **name != "record.json") {
         let path = dir.join(name);
         if path.exists() {
             fs::remove_file(path).map_err(io)?;
         }
     }
-    fs::remove_dir(dir).map_err(io)
+    fs::remove_file(dir.join("record.json")).map_err(io)?;
+    match fs::remove_dir(dir) {
+        Ok(()) => Ok(()),
+        Err(error) => {
+            // A Windows directory handle can block removal after its files were removed.
+            // Restore the completed record so finish can retry cleanup without redelivering.
+            save_record(dir, record).map_err(|_| {
+                failure(
+                    "file_cleanup_incomplete",
+                    "cleanup failed and its processing record could not be restored",
+                )
+            })?;
+            Err(io(error))
+        }
+    }
 }
 
 #[cfg(test)]

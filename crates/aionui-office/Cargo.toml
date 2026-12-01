@@ -27,6 +27,9 @@ tracing.workspace = true
 thiserror.workspace = true
 async-trait.workspace = true
 
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem"] }
+
 [dev-dependencies]
 tempfile.workspace = true
 rust_xlsxwriter.workspace = true

@@ -24,6 +24,7 @@ pub(crate) mod persistence;
 pub mod protocol;
 pub mod registry;
 pub mod routes;
+pub mod runtime_diagnostics;
 pub(crate) mod runtime_status;
 pub mod runtime_token;
 pub(crate) mod services;

@@ -9,6 +9,7 @@ pub struct FileProcessingContext {
     pub conversation_id: String,
     pub task_directory: PathBuf,
     pub hssf_home: Option<PathBuf>,
+    pub prepare_home: Option<PathBuf>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -32,6 +33,8 @@ pub(super) struct InspectInput {
     pub processing_id: String,
     pub sheet: Option<String>,
     pub range: Option<String>,
+    #[serde(default)]
+    pub state_only: bool,
 }
 
 #[derive(Deserialize)]
@@ -77,4 +80,24 @@ pub(super) struct ProcessingRecord {
     pub final_sha256: Option<String>,
     #[serde(default)]
     pub accepted_uncalculated: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub working_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preparation: Option<PreparationState>,
+}
+
+/// Persisted progress survives a lost helper reply; pending copies are never parsed.
+#[derive(Debug, Serialize, Deserialize)]
+pub(super) struct PreparationState {
+    pub status: String,
+    pub stage: String,
+    pub protection: String,
+    pub original_name: String,
+    pub detected_format: String,
+    pub stages: std::collections::BTreeMap<String, String>,
+    pub remote_name: Option<String>,
+    pub remote_id: Option<String>,
+    pub server_save_path: Option<PathBuf>,
+    pub work_files: Vec<String>,
+    pub root_files: Vec<String>,
 }

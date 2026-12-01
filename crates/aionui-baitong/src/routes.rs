@@ -32,6 +32,7 @@ pub struct BaitongRouterState {
 pub fn baitong_routes(state: BaitongRouterState) -> Router {
     Router::new()
         .route("/api/baitong/status", get(get_status))
+        .route("/api/baitong/status/observed", get(get_observed_status))
         .route("/api/baitong/auth/login", post(login))
         .route("/api/baitong/session/refresh", post(refresh))
         .route("/api/baitong/session/logout", post(logout))
@@ -70,6 +71,10 @@ async fn get_status(
 ) -> Result<Json<ApiResponse<BaitongStatusResponse>>, ApiError> {
     let status = state.service.status().await?;
     Ok(Json(ApiResponse::ok(status)))
+}
+
+async fn get_observed_status(State(state): State<BaitongRouterState>) -> Json<ApiResponse<BaitongStatusResponse>> {
+    Json(ApiResponse::ok(state.service.observed_status().await))
 }
 
 async fn login(

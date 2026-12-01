@@ -29,8 +29,22 @@ pub struct ServerEnvironment {
 pub fn init_environment(cli: &Cli, merged_path: &str) -> Result<ServerEnvironment, BootstrapError> {
     // A custom --log-dir that cannot be created must not permanently brick
     // bootstrap (AIONUI-231): init_tracing falls back to the default dir.
+    // The CLI default is Core's compatibility version, not evidence of a host client.
+    let diagnostic_app_version = std::env::args_os()
+        .any(|argument| {
+            argument == "--app-version"
+                || argument
+                    .to_str()
+                    .is_some_and(|value| value.starts_with("--app-version="))
+        })
+        .then_some(cli.app_version.as_str());
     let default_log_dir = cli.data_dir.join("logs");
-    let log_guard = init_tracing(cli.log_dir.as_deref(), &default_log_dir, cli.log_level.as_deref())?;
+    let log_guard = init_tracing(
+        cli.log_dir.as_deref(),
+        &default_log_dir,
+        cli.log_level.as_deref(),
+        diagnostic_app_version,
+    )?;
 
     info!(
         path_segments = merged_path.split(if cfg!(windows) { ';' } else { ':' }).count(),

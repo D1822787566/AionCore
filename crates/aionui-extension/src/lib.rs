@@ -15,6 +15,7 @@ pub mod lifecycle;
 pub mod loader;
 pub mod manifest;
 pub mod permission;
+pub mod prompt_templates;
 pub mod registry;
 mod registry_helpers;
 pub mod resolvers;

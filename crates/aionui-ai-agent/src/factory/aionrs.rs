@@ -213,6 +213,29 @@ pub(super) async fn build(
         overrides.fork.as_ref(),
     )?;
 
+    let diagnostic_skills = serde_json::json!({
+        "skill_implementation": "host_scoped", "selection_source": "conversation_snapshot",
+        "selected_skills": resolved_skills,
+        "resolvable_skills": host_skills.available().iter().map(|skill| &skill.name).collect::<Vec<_>>(),
+        "unavailable_skills": host_skills.unavailable(),
+    });
+    let diagnostic_baitong = if row.platform == aionui_api_types::BAITONG_PLATFORM {
+        deps.baitong.clone()
+    } else {
+        None
+    };
+    let diagnostic_endpoint = diagnostic_baitong
+        .as_ref()
+        .and_then(|service| service.diagnostic_snapshot())
+        .and_then(|snapshot| {
+            let port = snapshot.get("port")?.as_u64()?;
+            let expected = format!("http://127.0.0.1:{port}/v1");
+            (snapshot.get("managed")?.as_bool()?
+                && snapshot.get("running")?.as_bool()?
+                && row.base_url.trim_end_matches('/') == expected)
+                .then(|| format!("{expected}/chat/completions"))
+        });
+    let diagnostic_owner = ctx.user_id.clone();
     let config = AionrsResolvedConfig {
         provider,
         api_key,
@@ -268,9 +291,15 @@ pub(super) async fn build(
     }
 
     let recording = deps.subagent_repo.clone().map(|repo| (repo, ctx.user_id));
-    let agent =
+    let mut agent =
         AionrsAgentManager::new_with_subagents(ctx.conversation_id, ctx.workspace, config, resume_session, recording)
             .await?;
+    agent.bind_diagnostics(
+        diagnostic_owner,
+        diagnostic_endpoint,
+        diagnostic_skills,
+        diagnostic_baitong,
+    );
     Ok(AgentInstance::Aionrs(Arc::new(agent)))
 }
 

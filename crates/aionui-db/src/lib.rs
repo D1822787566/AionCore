@@ -66,5 +66,6 @@ pub use repository::{
 };
 
 // Re-export sqlx pool type for downstream crates
+pub use repository::{IPromptTemplateRepository, PromptStoreError, SqlitePromptTemplateRepository};
 pub use repository::{ISubagentRepository, SqliteSubagentRepository};
 pub use sqlx::SqlitePool;

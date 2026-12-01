@@ -80,6 +80,7 @@ fn build_aionrs_level(log_level: Option<&str>) -> String {
 
 /// RAII guards that flush log buffers on drop. Hold for the process lifetime.
 pub struct LogGuards {
+    _diagnostics: aionui_ai_agent::runtime_diagnostics::DiagnosticLogGuard,
     _backend: tracing_appender::non_blocking::WorkerGuard,
     _aionrs: tracing_appender::non_blocking::WorkerGuard,
 }
@@ -171,6 +172,7 @@ pub fn init_tracing(
     custom_log_dir: Option<&Path>,
     default_log_dir: &Path,
     log_level: Option<&str>,
+    app_version: Option<&str>,
 ) -> Result<LogGuards, BootstrapError> {
     let selection = select_log_root(custom_log_dir, default_log_dir)?;
     let log_dir = selection.root.as_path();
@@ -239,6 +241,7 @@ pub fn init_tracing(
     }
 
     Ok(LogGuards {
+        _diagnostics: aionui_ai_agent::runtime_diagnostics::init(log_dir, app_version),
         _backend: backend_guard,
         _aionrs: aionrs_guard,
     })
@@ -532,7 +535,7 @@ mod tests {
         std::fs::write(&custom, b"not a directory").expect("occupy custom path");
         let default = tmp.path().join("default-logs");
 
-        let _guards = init_tracing(Some(&custom), &default, Some("info"))
+        let _guards = init_tracing(Some(&custom), &default, Some("info"), Some("3.1.3"))
             .expect("bootstrap must survive an unusable custom log dir");
 
         assert!(dated_log_dir(&default).is_dir());

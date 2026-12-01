@@ -3,14 +3,14 @@
 > **范围**：phase1 = **完整调研 + 全量开发计划**。本文档覆盖 5 波（Wave 1 → Wave 5）共 **87 个模块**。Wave 1/2 = 最小闭环；Wave 3/4/5 = 规范化 / 鲁棒性 / 业务闭环补全。
 >
 > **硬约束**（team-lead 指令）：
-> 1. 一人一模块，每模块不超 200 行代码（例外模块见 [README.md §1](./README.md#1-硬约束不可违反)）
+> 1. 一人一模块，每模块不超 200 行代码（例外模块见 [README.md §1](README.md#1-硬约束不可违反)）
 > 2. Wave 先拆纯净非业务（Wave 1），再拆业务串接（Wave 2/5）；可靠性模块（Wave 4）必须 hook 已有接口不新造抽象
 > 3. 底层能拆就拆，不允许"超级模块"
-> 4. 所有模块的接口签名在 [interface-contracts.md](./interface-contracts.md) 冻结
+> 4. 所有模块的接口签名在 [interface-contracts.md](interface-contracts.md) 冻结
 >
-> **相关文档**：[README.md](./README.md) · [interface-contracts.md](./interface-contracts.md) · [milestones.md](./milestones.md)
+> **相关文档**：[README.md](README.md) · [interface-contracts.md](interface-contracts.md) · [milestones.md](milestones.md)
 >
-> **事实来源**：[backend-audit.md](./backend-audit.md) §1–§5 · [aionui-audit.md](./aionui-audit.md) §1–§4 · [mcp.md](../mcp.md) §4 · [team-prompts.md](../team-prompts.md) §2–§4
+> **事实来源**：[backend-audit.md](backend-audit.md) §1–§5 · [aionui-audit.md](aionui-audit.md) §1–§4 · [mcp.md](../mcp.md) §4 · [team-prompts.md](../team-prompts.md) §2–§4
 
 ---
 
@@ -110,7 +110,7 @@ Wave 5（3 人关键路径 + 可并行点）
                          【Wave 5 完工门禁】M7 全量 e2e
 ```
 
-**Wave 3 说明**：六个子模块完全彼此独立，**同时并行开工**；各自只修改对应文件且签名已冻（见 [interface-contracts.md §13–§18](./interface-contracts.md)）。
+**Wave 3 说明**：六个子模块完全彼此独立，**同时并行开工**；各自只修改对应文件且签名已冻（见 [interface-contracts.md §13–§18](interface-contracts.md)）。
 
 **Wave 4 关键点**：W4-D25（chunk 订阅底座）必须**最先**完成，否则 W4-D18/D20/D21/D22 全部无法订阅 stream reset 看门狗。W4-D23 + W4-D24 独立可并行。
 
@@ -132,7 +132,7 @@ Wave 5（3 人关键路径 + 可并行点）
 | 测试策略 | 2 条单元测试：JSON roundtrip、serde_json 无 unknown field 报错 |
 | 预估 LoC | 40 行 |
 | 预估人天 | 0.5 |
-| 接口契约 | [interface-contracts.md §1](./interface-contracts.md#1-aionui-api-types-新增类型wave-1--模块-d1) |
+| 接口契约 | [interface-contracts.md §1](interface-contracts.md#1-aionui-api-types-新增类型wave-1--模块-d1) |
 
 ---
 
@@ -148,7 +148,7 @@ Wave 5（3 人关键路径 + 可并行点）
 | 测试策略 | 2 条：旧 JSON（无字段）反序列化为 None；新 JSON 正确解出 config |
 | 预估 LoC | 15 行 |
 | 预估人天 | 0.3 |
-| 接口契约 | [§2](./interface-contracts.md#2-aionui-ai-agenttypesacpbuildextra-扩展wave-1--模块-d2) |
+| 接口契约 | [§2](interface-contracts.md#2-aionui-ai-agenttypesacpbuildextra-扩展wave-1--模块-d2) |
 
 ---
 
@@ -164,7 +164,7 @@ Wave 5（3 人关键路径 + 可并行点）
 | 测试策略 | 3 条：from_config 字段填充；env 命名对齐 D1 常量；snapshot SDK 序列化结果（tools/list 场景反序列化保持稳定） |
 | 预估 LoC | 80 行 |
 | 预估人天 | 1.0（含确认 SDK variant 形状的 0.3 天） |
-| 接口契约 | [§3](./interface-contracts.md#3-aionui-teammcpbridge-新增serverspecwave-1--模块-d3) |
+| 接口契约 | [§3](interface-contracts.md#3-aionui-teammcpbridge-新增serverspecwave-1--模块-d3) |
 
 ---
 
@@ -181,7 +181,7 @@ Wave 5（3 人关键路径 + 可并行点）
 | 测试策略 | 4 条：2 个 descriptor 的文本匹配 team-prompts.md 原文；2 个 handler 返回 ToolResult.isError=false |
 | 预估 LoC | 150 行（含两段 description 文本 + handler + 测试 fixture） |
 | 预估人天 | 1.0 |
-| 接口契约 | [§4](./interface-contracts.md#4-aionui-teammcptools-新增两个工具-descriptorwave-1--模块-d4) |
+| 接口契约 | [§4](interface-contracts.md#4-aionui-teammcptools-新增两个工具-descriptorwave-1--模块-d4) |
 | ⚠️ 硬约束 | descriptor 文本**原样**来自 AionUi（aionui-audit §8 #5）；Wave 2 才补真实数据源 |
 
 ---
@@ -196,7 +196,7 @@ Wave 5（3 人关键路径 + 可并行点）
 | 测试 | 2 条：常量与 team-prompts.md §5.2 `team_spawn_agent` 原文 `diff -w` 零差异；`tools/list` 返回的该工具 description 等于常量 |
 | 预估 LoC | 40（常量 + 替换 + 测试） |
 | 预估人天 | 0.3 |
-| 事实来源 | [backend-audit §3.5 #48](./backend-audit.md#35-交叉审阅补漏二轮对照-aionui-audit-7-8-后新发现) 标 **P0** · [aionui-audit §8 #5](./aionui-audit.md#8-源码中发现的硬约束agent-行为易坏点)（原文复用硬约束） · [team-prompts.md §5.2 team_spawn_agent](../team-prompts.md#team_spawn_agent) |
+| 事实来源 | [backend-audit §3.5 #48](backend-audit.md#35-交叉审阅补漏二轮对照-aionui-audit-7-8-后新发现) 标 **P0** · [aionui-audit §8 #5](aionui-audit.md#8-源码中发现的硬约束agent-行为易坏点)（原文复用硬约束） · [team-prompts.md §5.2 team_spawn_agent](../team-prompts.md#team_spawn_agent) |
 
 ---
 
@@ -207,14 +207,14 @@ Wave 5（3 人关键路径 + 可并行点）
 | 目标文件 | `crates/aionui-team/src/prompts.rs`（**重写**：保留 `build_wake_payload` 概念，替换三个 builder） |
 | 职责 | 定义四份常量（Guide / Lead / Teammate 模板 + spawn 工具描述），实现新签名 builder |
 | 模板来源 | [team-prompts.md §2/§3/§4/§5](../team-prompts.md) —— **原样复用 AionUi 英文，禁翻译、禁改写** |
-| builder 任务 | 按 [interface-contracts.md §5](./interface-contracts.md#5-aionui-teamprompts-大幅扩写wave-1--模块-d5) 的 params 产出字符串；`## Your Teammates` / `## Available Agent Types` / `## Available Preset Assistants` / `## Team Workspace` 四个动态 section 按条件开关 |
+| builder 任务 | 按 [interface-contracts.md §5](interface-contracts.md#5-aionui-teamprompts-大幅扩写wave-1--模块-d5) 的 params 产出字符串；`## Your Teammates` / `## Available Agent Types` / `## Available Preset Assistants` / `## Team Workspace` 四个动态 section 按条件开关 |
 | 输入 | TeamAgent / MailboxMessage / TeamTask / HashMap<slot_id,name> |
 | 输出 | 5 个 pub fn（3 个 role builder + team_guide + wake_payload） |
 | 依赖 | `aionui-team::types`（已存在） |
 | 测试策略 | 6 条快照测试：lead 最小参数；lead 带 preset assistants；teammate 最小；teammate 带 renamed；wake_payload 空邮件箱；wake_payload 有任务和邮件 |
 | 预估 LoC | 需要承载 500+ 行 AionUi 原文文本 → **虽超 200 行约束，但都是 `r#"..."#` 常量，实际"代码"逻辑 < 150 行。此处申请例外**：模板原文是"原料"不是"逻辑"，leader 已默许（phase1 README 会重申） |
 | 预估人天 | 1.5（含模板逐行从 AionUi 源码拷贝校对的 0.5 天） |
-| 接口契约 | [§5](./interface-contracts.md#5-aionui-teamprompts-大幅扩写wave-1--模块-d5) |
+| 接口契约 | [§5](interface-contracts.md#5-aionui-teamprompts-大幅扩写wave-1--模块-d5) |
 
 **例外说明**：因 AionUi 三份 prompt 加起来 410 行原文必须原样搬运，模板文本视作"原料"而非"逻辑"（aionui-audit §8 #5 硬约束）。默认方案已按 team lead 要求把 D5 拆成 **4 个子模块 D5a / D5b-1 / D5b-2 / D5c**（即 8 人 Wave 1 里的 D5 系列），每人代码 < 200 行：
 
@@ -237,7 +237,7 @@ Wave 5（3 人关键路径 + 可并行点）
 | 测试策略 | 2 条集成测试：1) spawn bridge 子进程 → 测试代码做 ACP 侧（向 stdin 发 `tools/list`）+ mock TCP server 侧（校验请求里有 `auth_token`、返回 fake tools）；2) TCP 连不上时 bridge 在 1s 内退出（非零 exit code） |
 | 预估 LoC | 180 行（含 argv parse + stdio loop + tcp loop + signal handling） |
 | 预估人天 | 1.5 |
-| 接口契约 | [§8](./interface-contracts.md#8-aionui-app-新增子命令-mcp-bridgewave-1--模块-d6) |
+| 接口契约 | [§8](interface-contracts.md#8-aionui-app-新增子命令-mcp-bridgewave-1--模块-d6) |
 
 ---
 
@@ -255,7 +255,7 @@ Wave 5（3 人关键路径 + 可并行点）
 | 测试 | 4 条：pending agent 首次 compute_wake_input 返回 WithRolePrompt；working agent compute_wake_input 返回 None；mailbox 空时 should_send=false；on_agent_finish 返回 Some(lead_slot_id) |
 | 预估 LoC | 150 |
 | 预估人天 | 1.5 |
-| 接口契约 | [§6](./interface-contracts.md#6-aionui-teamsessionteamsession-新方法wave-2--模块-d7) |
+| 接口契约 | [§6](interface-contracts.md#6-aionui-teamsessionteamsession-新方法wave-2--模块-d7) |
 
 ---
 
@@ -269,8 +269,8 @@ Wave 5（3 人关键路径 + 可并行点）
 | 测试 | 5 条：leader send 后 task_manager.send_message 收到 files 参数；mailbox 空时 should_send=false 不调 wake；wake 失败返 200 + log warn（不 propagate err）；附件 files 透传到 SendMessageData；teammate send_message_to_agent 触发 target wake |
 | 预估 LoC | 120 |
 | 预估人天 | 1.2 |
-| 接口契约 | [§6.2](./interface-contracts.md#6-aionui-teamsessionteamsession-新方法wave-2--模块-d7) |
-| 事实来源 | [backend-audit §3.5 #45/#46](./backend-audit.md#35-交叉审阅补漏二轮对照-aionui-audit-7-8-后新发现) · [aionui-audit §4.1 表格备注](./aionui-audit.md#41-wake-触发源) "log-not-throw" |
+| 接口契约 | [§6.2](interface-contracts.md#6-aionui-teamsessionteamsession-新方法wave-2--模块-d7) |
+| 事实来源 | [backend-audit §3.5 #45/#46](backend-audit.md#35-交叉审阅补漏二轮对照-aionui-audit-7-8-后新发现) · [aionui-audit §4.1 表格备注](aionui-audit.md#41-wake-触发源) "log-not-throw" |
 
 ---
 
@@ -284,8 +284,8 @@ Wave 5（3 人关键路径 + 可并行点）
 | 测试 | 2 条：silent=true 不 panic；Wave 5 e2e 验证实际效果 |
 | 预估 LoC | 40 |
 | 预估人天 | 0.3 |
-| 接口契约 | [§6.3](./interface-contracts.md#6-aionui-teamsessionteamsession-新方法wave-2--模块-d7) |
-| 事实来源 | [aionui-audit §4.1](./aionui-audit.md#41-wake-触发源) "silent=true 时 **不** 写 user bubble" |
+| 接口契约 | [§6.3](interface-contracts.md#6-aionui-teamsessionteamsession-新方法wave-2--模块-d7) |
+| 事实来源 | [aionui-audit §4.1](aionui-audit.md#41-wake-触发源) "silent=true 时 **不** 写 user bubble" |
 
 ---
 
@@ -325,7 +325,7 @@ Wave 5（3 人关键路径 + 可并行点）
 | 项 | 内容 |
 |---|---|
 | 目标文件 | `crates/aionui-ai-agent/src/acp_agent.rs`（修改 `session_new_and_prompt` + 构造函数加 `backend_binary_path` 字段） |
-| 职责 | 按 [interface-contracts.md §7](./interface-contracts.md#7-aionui-ai-agentacp_agentsession_new_and_prompt-注入wave-2--模块-d10) 改造 `NewSessionRequest` 构造 |
+| 职责 | 按 [interface-contracts.md §7](interface-contracts.md#7-aionui-ai-agentacp_agentsession_new_and_prompt-注入wave-2--模块-d10) 改造 `NewSessionRequest` 构造 |
 | 输入 | D2（读 config）+ D3（build spec → into_sdk） |
 | 输出 | session/new 携带 team MCP |
 | 依赖 | D2 + D3 |
@@ -340,7 +340,7 @@ Wave 5（3 人关键路径 + 可并行点）
 | 项 | 内容 |
 |---|---|
 | 目标文件 | `crates/aionui-app/src/state_builders.rs`（修改 `build_team_state` 签名）+ `lib.rs`（传 `backend_binary_path`）+ `crates/aionui-app/tests/team_phase1_smoke.rs`（新增） |
-| 职责 | 1) `build_team_state` 按 [interface-contracts.md §10](./interface-contracts.md#10-aionui-appstate_buildersbuild_team_state-扩展wave-2--模块-d11) 加参数<br>2) `lib.rs::build_router` 一次性 `current_exe()` 缓存到 `Arc<PathBuf>`<br>3) e2e smoke：按 [README.md §3](./README.md) 的 8 步脚本实跑，校验 agent 能调 `team_send_message` |
+| 职责 | 1) `build_team_state` 按 [interface-contracts.md §10](interface-contracts.md#10-aionui-appstate_buildersbuild_team_state-扩展wave-2--模块-d11) 加参数<br>2) `lib.rs::build_router` 一次性 `current_exe()` 缓存到 `Arc<PathBuf>`<br>3) e2e smoke：按 [README.md §3](README.md) 的 8 步脚本实跑，校验 agent 能调 `team_send_message` |
 | 输入 | D7 / D9 / D10 |
 | 输出 | 装配完整 + 可通过的 smoke test |
 | 依赖 | D7 + D9 + D10（Wave 2 最后） |
@@ -361,8 +361,8 @@ Wave 5（3 人关键路径 + 可并行点）
 | 测试 | 2 条集成：建 team（2 个 agent）→ 用 MockWorkerTaskManager 监听 kill → `remove_team` 后 kill 被调 2 次参数是两个 agent 的 conv_id；MockWorkerTaskManager kill 全部返 NotFound → remove_team 仍成功删 team 行 |
 | 预估 LoC | 40 |
 | 预估人天 | 0.3 |
-| 接口契约 | [§12.5](./interface-contracts.md#125-remove_team-级联-killwave-2--模块-d115) |
-| 事实来源 | [backend-audit §3.5 #47](./backend-audit.md#35-交叉审阅补漏二轮对照-aionui-audit-7-8-后新发现) 标 **P0**（agent 进程会变成孤儿） · [aionui-audit §1.4 删除时序图](./aionui-audit.md#14-删除时序图) |
+| 接口契约 | [§12.5](interface-contracts.md#125-remove_team-级联-killwave-2--模块-d115) |
+| 事实来源 | [backend-audit §3.5 #47](backend-audit.md#35-交叉审阅补漏二轮对照-aionui-audit-7-8-后新发现) 标 **P0**（agent 进程会变成孤儿） · [aionui-audit §1.4 删除时序图](aionui-audit.md#14-删除时序图) |
 
 ---
 
@@ -375,9 +375,9 @@ Wave 5（3 人关键路径 + 可并行点）
 > - 每模块 LoC 目标 ≤ 80；超 100 必须在"不能再拆"行给理由
 > - 一人一模块交付即下线，返工派新人
 >
-> **子锚点约定**：下文里的 `§XX.Y` 链接（例如 `§13.1`）指向 [interface-contracts.md](./interface-contracts.md) §XX 大章节内对应子模块的描述段；interface-contracts.md 若未细分子标题，则锚点解析会停在 §XX 顶部（可读性不受影响）。
+> **子锚点约定**：下文里的 `§XX.Y` 链接（例如 `§13.1`）指向 [interface-contracts.md](interface-contracts.md) §XX 大章节内对应子模块的描述段；interface-contracts.md 若未细分子标题，则锚点解析会停在 §XX 顶部（可读性不受影响）。
 >
-> **验收门禁**：[README.md §2 Wave 3 验收标准](./README.md#wave-3规范化与轻量修复16-人并行)。
+> **验收门禁**：[README.md §2 Wave 3 验收标准](README.md#wave-3规范化与轻量修复16-人并行)。
 
 ### W3-D12a — `list_teams(user_id)` 签名 + repo 过滤
 
@@ -388,8 +388,8 @@ Wave 5（3 人关键路径 + 可并行点）
 | 依赖 | 无 |
 | 测试 | 1 条集成：两个 user 各一个 team → A 的 list 只见 A |
 | 预估 LoC | 40 · 预估人天 0.3 |
-| 接口契约 | [§13.1](./interface-contracts.md#131-list_teamsuser_id) |
-| 事实来源 | [backend-audit §1.2](./backend-audit.md#12-cratesaionui-teamsrcservicers--teamsessionservice) · [aionui-audit §1.1 listTeams(userId)](./aionui-audit.md#11-能力清单) |
+| 接口契约 | [§13.1](interface-contracts.md#131-list_teamsuser_id) |
+| 事实来源 | [backend-audit §1.2](backend-audit.md#12-cratesaionui-teamsrcservicers--teamsessionservice) · [aionui-audit §1.1 listTeams(userId)](aionui-audit.md#11-能力清单) |
 
 ### W3-D12b — `get_team(user_id, id)` 归属校验
 
@@ -400,7 +400,7 @@ Wave 5（3 人关键路径 + 可并行点）
 | 依赖 | W3-D13a 的 `find_by_id_and_user` trait 方法 |
 | 测试 | 1 条集成：A 调 `get_team(B_team_id)` 返 NotFound |
 | 预估 LoC | 40 · 预估人天 0.3 |
-| 接口契约 | [§13.2](./interface-contracts.md#132-get_teamuser_id-id) |
+| 接口契约 | [§13.2](interface-contracts.md#132-get_teamuser_id-id) |
 | 事实来源 | 同 D12a |
 
 ### W3-D12c — `remove_team(user_id, id)` 归属校验
@@ -412,7 +412,7 @@ Wave 5（3 人关键路径 + 可并行点）
 | 依赖 | W3-D13a |
 | 测试 | 1 条集成：A 调 `remove_team(B_team_id)` 后 B 的 team 仍存在 |
 | 预估 LoC | 40 · 预估人天 0.3 |
-| 接口契约 | [§13.3](./interface-contracts.md#133-remove_teamuser_id-id) |
+| 接口契约 | [§13.3](interface-contracts.md#133-remove_teamuser_id-id) |
 | 事实来源 | 同 D12a |
 
 ---
@@ -426,7 +426,7 @@ Wave 5（3 人关键路径 + 可并行点）
 | 依赖 | 无（纯数据层） |
 | 测试 | 2 条：命中 team + user；属于别的 user 不命中 |
 | 预估 LoC | 50 · 预估人天 0.5 |
-| 接口契约 | [§14.1](./interface-contracts.md#141-list_by_team_id-trait-方法) |
+| 接口契约 | [§14.1](interface-contracts.md#141-list_by_team_id-trait-方法) |
 
 ### W3-D13b — `repair_team_agents_if_missing` 纯函数
 
@@ -438,7 +438,7 @@ Wave 5（3 人关键路径 + 可并行点）
 | 测试 | 2 条：2 个 conversation 反推 2 个 agent；first agent = Lead |
 | 预估 LoC | 80 · 预估人天 0.8 |
 | 不能再拆理由 | 反推规则是一次映射（slot_id/role/backend/model/conv_id）；若拆成"排序" + "映射"两步，中间临时结构跨模块传无意义 |
-| 接口契约 | [§14.2](./interface-contracts.md#142-repair_team_agents_if_missing-纯函数) |
+| 接口契约 | [§14.2](interface-contracts.md#142-repair_team_agents_if_missing-纯函数) |
 
 ### W3-D13c — `get_team` 串接修复写回
 
@@ -449,7 +449,7 @@ Wave 5（3 人关键路径 + 可并行点）
 | 依赖 | W3-D12b（get_team 签名）+ W3-D13a + W3-D13b |
 | 测试 | 1 条集成：agents=[] 的 team → 首次 get 反推 + 回写，二次 get 不再 repair |
 | 预估 LoC | 40 · 预估人天 0.3 |
-| 接口契约 | [§14.3](./interface-contracts.md#143-get_team-串接修复写回) |
+| 接口契约 | [§14.3](interface-contracts.md#143-get_team-串接修复写回) |
 
 ---
 
@@ -462,7 +462,7 @@ Wave 5（3 人关键路径 + 可并行点）
 | 依赖 | 无（纯函数，零状态） |
 | 测试 | 3 条：空格 trim；大小写；控制字符过滤 |
 | 预估 LoC | 50 · 预估人天 0.3 |
-| 接口契约 | [§15.1](./interface-contracts.md#151-normalize_name-纯函数) |
+| 接口契约 | [§15.1](interface-contracts.md#151-normalize_name-纯函数) |
 
 ### W3-D14b — `rename_agent` 冲突 + renamed_agents 写入
 
@@ -473,8 +473,8 @@ Wave 5（3 人关键路径 + 可并行点）
 | 依赖 | W3-D14a |
 | 测试 | 3 条：冲突返 Err；首次记录；二次不覆盖 |
 | 预估 LoC | 70 · 预估人天 0.5 |
-| 接口契约 | [§15.2](./interface-contracts.md#152-rename_agent-冲突--renamed_agents) |
-| 事实来源 | [aionui-audit §2.1 renameAgent](./aionui-audit.md#21-能力清单) |
+| 接口契约 | [§15.2](interface-contracts.md#152-rename_agent-冲突--renamed_agents) |
+| 事实来源 | [aionui-audit §2.1 renameAgent](aionui-audit.md#21-能力清单) |
 
 ### W3-D14c — Prompt builder 读 renamed_agents 渲染 `[formerly: X]`
 
@@ -485,7 +485,7 @@ Wave 5（3 人关键路径 + 可并行点）
 | 依赖 | W3-D14b（数据源） + D5b-2 / D5c（builder 签名已预留 `renamed_agents` 参数） |
 | 测试 | 2 条快照：有 renamed 渲染；无 renamed 不渲染 |
 | 预估 LoC | 50 · 预估人天 0.5 |
-| 接口契约 | [§15.3](./interface-contracts.md#153-prompt-builder-读-renamed_agents) |
+| 接口契约 | [§15.3](interface-contracts.md#153-prompt-builder-读-renamed_agents) |
 
 ---
 
@@ -498,7 +498,7 @@ Wave 5（3 人关键路径 + 可并行点）
 | 依赖 | 无 |
 | 测试 | 2 条：旧 JSON → None；新 JSON → Some |
 | 预估 LoC | 30 · 预估人天 0.2 |
-| 接口契约 | [§16.1](./interface-contracts.md#161-createagentrequestconversation_id) |
+| 接口契约 | [§16.1](interface-contracts.md#161-createagentrequestconversation_id) |
 
 ### W3-D15b — `create_team` 复用 conversation 分支
 
@@ -510,8 +510,8 @@ Wave 5（3 人关键路径 + 可并行点）
 | 测试 | 3 条：合法复用；不存在 NotFound；已属别 team BadRequest |
 | 预估 LoC | 100 · 预估人天 1.0 |
 | 不能再拆理由 | 三个校验（存在 / 归属 / 冲突）+ update_extra 是 early-return 决策链，每一步都依赖上一步的结果；拆开会让错误路径跨模块传状态 |
-| 接口契约 | [§16.2](./interface-contracts.md#162-create_team-复用分支) |
-| 事实来源 | [aionui-audit §1.1 "单聊→team 的 conversation 复用"](./aionui-audit.md#11-能力清单) |
+| 接口契约 | [§16.2](interface-contracts.md#162-create_team-复用分支) |
+| 事实来源 | [aionui-audit §1.1 "单聊→team 的 conversation 复用"](aionui-audit.md#11-能力清单) |
 | ⚠️ 注意 | phase1 只实现 REST 路径复用；MCP 路径 `aion_create_team` 的复用由 Wave 5 W5-D26b 完成 |
 
 ---
@@ -525,7 +525,7 @@ Wave 5（3 人关键路径 + 可并行点）
 | 依赖 | 无（trait 放 conversation crate 内，避免反向依赖 team crate） |
 | 测试 | 1 条：默认 None；传入后字段持有正确 |
 | 预估 LoC | 50 · 预估人天 0.4 |
-| 接口契约 | [§17.1](./interface-contracts.md#171-iteammessagerouter-trait--注入点) |
+| 接口契约 | [§17.1](interface-contracts.md#171-iteammessagerouter-trait--注入点) |
 | 不能再拆理由 | trait 和 field 都是纯声明，拆开会让使用方无法编译（trait 独立无用） |
 
 ### W3-D16b — `ConversationService.send_message` 路由分叉
@@ -537,8 +537,8 @@ Wave 5（3 人关键路径 + 可并行点）
 | 依赖 | W3-D16a |
 | 测试 | 3 条：无 team_id 走原路径；有 team_id + router 走 mock；有 team_id 但 router None log warn 退化 |
 | 预估 LoC | 80 · 预估人天 0.7 |
-| 接口契约 | [§17.2](./interface-contracts.md#172-send_message-路由分叉) |
-| 事实来源 | [aionui-audit §7.1 "对 agent 发话"](./aionui-audit.md#71-rest--ipc-等价入口backend-需要暴露的-api) |
+| 接口契约 | [§17.2](interface-contracts.md#172-send_message-路由分叉) |
+| 事实来源 | [aionui-audit §7.1 "对 agent 发话"](aionui-audit.md#71-rest--ipc-等价入口backend-需要暴露的-api) |
 
 ### W3-D16c — `TeamSessionService impl ITeamMessageRouter` + 装配
 
@@ -550,7 +550,7 @@ Wave 5（3 人关键路径 + 可并行点）
 | 测试 | 2 条集成：team 成员 conv 发消息 → session.send_message_to_agent 被调；不存在 conv_id 返 NotFound |
 | 预估 LoC | 70 · 预估人天 0.6 |
 | 不能再拆理由 | impl 没有装配点无法生效；装配点没有 impl 无从注入；二者互相定义 |
-| 接口契约 | [§17.3](./interface-contracts.md#173-teamsessionservice-impl--装配) |
+| 接口契约 | [§17.3](interface-contracts.md#173-teamsessionservice-impl--装配) |
 
 ---
 
@@ -563,7 +563,7 @@ Wave 5（3 人关键路径 + 可并行点）
 | 依赖 | 无 |
 | 测试 | 2 条：63MB roundtrip 通过；65MB 拒 |
 | 预估 LoC | 20 · 预估人天 0.2 |
-| 接口契约 | [§18.1](./interface-contracts.md#181-帧大小升-64mb) |
+| 接口契约 | [§18.1](interface-contracts.md#181-帧大小升-64mb) |
 
 ### W3-D17b — tool call 300s 请求超时
 
@@ -574,7 +574,7 @@ Wave 5（3 人关键路径 + 可并行点）
 | 依赖 | 无 |
 | 测试 | 1 条：handler sleep 301s → timeout error |
 | 预估 LoC | 40 · 预估人天 0.3 |
-| 接口契约 | [§18.2](./interface-contracts.md#182-tool-call-300s-超时) |
+| 接口契约 | [§18.2](interface-contracts.md#182-tool-call-300s-超时) |
 
 ---
 
@@ -586,7 +586,7 @@ Wave 5（3 人关键路径 + 可并行点）
 >
 > **拆分原则**：同 §7。
 >
-> **验收门禁**：[README.md §2 Wave 4 验收标准](./README.md#wave-4鲁棒性与可靠性17-人w4-d25-先做底座--其余并行)。
+> **验收门禁**：[README.md §2 Wave 4 验收标准](README.md#wave-4鲁棒性与可靠性17-人w4-d25-先做底座--其余并行)。
 
 ### W4-D25a — `AgentStreamChunk` enum 定义
 
@@ -597,7 +597,7 @@ Wave 5（3 人关键路径 + 可并行点）
 | 依赖 | 无（纯类型） |
 | 测试 | 1 条：五个 variant 能通过 serde JSON roundtrip |
 | 预估 LoC | 40 · 预估人天 0.3 |
-| 接口契约 | [§19.1](./interface-contracts.md#191-agentstreamchunk-enum) |
+| 接口契约 | [§19.1](interface-contracts.md#191-agentstreamchunk-enum) |
 
 ### W4-D25b — `AgentManagerHandle::subscribe_stream()` trait 方法
 
@@ -608,7 +608,7 @@ Wave 5（3 人关键路径 + 可并行点）
 | 依赖 | W4-D25a |
 | 测试 | 1 条：`fn implements_send_sync<T: Send + Sync>() {} implements_send_sync::<broadcast::Receiver<AgentStreamChunk>>()` |
 | 预估 LoC | 40 · 预估人天 0.3 |
-| 接口契约 | [§19.2](./interface-contracts.md#192-subscribe_stream-trait-方法) |
+| 接口契约 | [§19.2](interface-contracts.md#192-subscribe_stream-trait-方法) |
 
 ### W4-D25c-1 — `AcpAgentManager` broadcast channel 字段 + impl `subscribe_stream`
 
@@ -620,7 +620,7 @@ Wave 5（3 人关键路径 + 可并行点）
 | 测试 | 2 条：构造 manager 后 subscribe_stream 返回合法 receiver；无 emit 时 receiver.try_recv 返 Empty |
 | 预估 LoC | 50 |
 | 预估人天 | 0.5 |
-| 接口契约 | [§19.3.1](./interface-contracts.md#193-acpagentmanager-broadcast-注入) |
+| 接口契约 | [§19.3.1](interface-contracts.md#193-acpagentmanager-broadcast-注入) |
 
 ### W4-D25c-2 — `AcpAgentManager` 全 chunk emit 点注入
 
@@ -632,8 +632,8 @@ Wave 5（3 人关键路径 + 可并行点）
 | 测试 | 3 条：订阅后收到 Text；收到 Finish；收到 Error |
 | 预估 LoC | 50 |
 | 预估人天 | 0.5 |
-| 接口契约 | [§19.3.2](./interface-contracts.md#193-acpagentmanager-broadcast-注入) |
-| 事实来源 | [backend-audit §3.5 #53](./backend-audit.md#35-交叉审阅补漏二轮对照-aionui-audit-7-8-后新发现) |
+| 接口契约 | [§19.3.2](interface-contracts.md#193-acpagentmanager-broadcast-注入) |
+| 事实来源 | [backend-audit §3.5 #53](backend-audit.md#35-交叉审阅补漏二轮对照-aionui-audit-7-8-后新发现) |
 
 ---
 
@@ -646,8 +646,8 @@ Wave 5（3 人关键路径 + 可并行点）
 | 依赖 | 无（纯内存结构） |
 | 测试 | 2 条：并发 100 次 try_acquire → 只有 1 次返 true；release 后 try_acquire 再次成功 |
 | 预估 LoC | 60 · 预估人天 0.5 |
-| 接口契约 | [§20.1](./interface-contracts.md#201-active_wakes-重入锁) |
-| 事实来源 | [aionui-audit §8 #1/#2](./aionui-audit.md#8-源码中发现的硬约束agent-行为易坏点) |
+| 接口契约 | [§20.1](interface-contracts.md#201-active_wakes-重入锁) |
+| 事实来源 | [aionui-audit §8 #1/#2](aionui-audit.md#8-源码中发现的硬约束agent-行为易坏点) |
 
 ### W4-D18b-1 — `wake_timeouts` 存储字段 + `clear_wake_timeout`
 
@@ -659,7 +659,7 @@ Wave 5（3 人关键路径 + 可并行点）
 | 测试 | 2 条：insert + clear 后 map 为空；clear 不存在的 slot_id 不 panic |
 | 预估 LoC | 30 |
 | 预估人天 | 0.2 |
-| 接口契约 | [§20.2.1](./interface-contracts.md#202-wake_timeouts-60s-看门狗) |
+| 接口契约 | [§20.2.1](interface-contracts.md#202-wake_timeouts-60s-看门狗) |
 
 ### W4-D18b-2 — `arm_wake_timeout` spawn task 实现（select! 主体）
 
@@ -672,8 +672,8 @@ Wave 5（3 人关键路径 + 可并行点）
 | 预估 LoC | 90 |
 | 预估人天 | 1.0 |
 | 不能再拆理由 | `tokio::select!` 三路（chunk recv / sleep / Finish）是原子并发原语；拆开会让取消语义失控 |
-| 接口契约 | [§20.2.2](./interface-contracts.md#202-wake_timeouts-60s-看门狗) |
-| 事实来源 | [aionui-audit §2.1 inactivity watchdog](./aionui-audit.md#21-能力清单) |
+| 接口契约 | [§20.2.2](interface-contracts.md#202-wake_timeouts-60s-看门狗) |
+| 事实来源 | [aionui-audit §2.1 inactivity watchdog](aionui-audit.md#21-能力清单) |
 
 ### W4-D18c — `compute_wake_input` / `send_message` 接入 wake lock
 
@@ -684,7 +684,7 @@ Wave 5（3 人关键路径 + 可并行点）
 | 依赖 | W4-D18a |
 | 测试 | 2 条：并发两次 compute_wake_input 同 slot → 只有一个走完全程；send 成功后 active_wakes 立即空 |
 | 预估 LoC | 60 · 预估人天 0.5 |
-| 接口契约 | [§20.3](./interface-contracts.md#203-session-接入-wake-lock) |
+| 接口契约 | [§20.3](interface-contracts.md#203-session-接入-wake-lock) |
 
 ---
 
@@ -697,8 +697,8 @@ Wave 5（3 人关键路径 + 可并行点）
 | 依赖 | 无（纯内存结构） |
 | 测试 | 3 条：100ms 内两次 begin_finalize 同 conv → 第二次 false；5s 后再次 true；clear 后立即 true |
 | 预估 LoC | 80 · 预估人天 0.7 |
-| 接口契约 | [§21.1](./interface-contracts.md#211-finalized_turns-存储) |
-| 事实来源 | [aionui-audit §4.3 + §8 #3](./aionui-audit.md#8-源码中发现的硬约束agent-行为易坏点) |
+| 接口契约 | [§21.1](interface-contracts.md#211-finalized_turns-存储) |
+| 事实来源 | [aionui-audit §4.3 + §8 #3](aionui-audit.md#8-源码中发现的硬约束agent-行为易坏点) |
 
 ### W4-D19b — `on_agent_finish` / re-wake 路径接入 dedup
 
@@ -709,7 +709,7 @@ Wave 5（3 人关键路径 + 可并行点）
 | 依赖 | W4-D19a |
 | 测试 | 2 条：同 conv 100ms 两次 Finish → 只 finalize 一次；re-wake 后 finalize 立即可执行 |
 | 预估 LoC | 50 · 预估人天 0.4 |
-| 接口契约 | [§21.2](./interface-contracts.md#212-session-接入-dedup) |
+| 接口契约 | [§21.2](interface-contracts.md#212-session-接入-dedup) |
 
 ---
 
@@ -722,7 +722,7 @@ Wave 5（3 人关键路径 + 可并行点）
 | 依赖 | W4-D25a（chunk 类型） |
 | 测试 | 4 条：4 种 variant 每种一条单元测试 |
 | 预估 LoC | 60 · 预估人天 0.5 |
-| 接口契约 | [§22.1](./interface-contracts.md#221-detect_crash-纯函数) |
+| 接口契约 | [§22.1](interface-contracts.md#221-detect_crash-纯函数) |
 
 ### W4-D20b-1 — `handle_agent_crash` 非 leader 流程：写 testament 给 leader
 
@@ -734,7 +734,7 @@ Wave 5（3 人关键路径 + 可并行点）
 | 测试 | 2 条：三种 reason 的 testament 文本包含对应关键词；mailbox.write 参数 `to=lead_slot_id` |
 | 预估 LoC | 40 |
 | 预估人天 | 0.4 |
-| 接口契约 | [§22.2.1](./interface-contracts.md#222-handle_agent_crash-非-leader-流程) |
+| 接口契约 | [§22.2.1](interface-contracts.md#222-handle_agent_crash-非-leader-流程) |
 
 ### W4-D20b-2 — `handle_agent_crash` 非 leader 流程：kill + 清 state + wake leader
 
@@ -747,7 +747,7 @@ Wave 5（3 人关键路径 + 可并行点）
 | 预估 LoC | 60 |
 | 预估人天 | 0.6 |
 | 不能再拆理由 | b..e 5 步是原子"安全降级"流水线：先 kill 再清锁 timer 保证新 wake 可以起；先 Failed 再 wake leader 保证 leader 看到的状态正确；拆 5 步成 5 模块会让"顺序错一处 → agent 进程或 leader 视图漂移"的责任无人承担 |
-| 接口契约 | [§22.2.2](./interface-contracts.md#222-handle_agent_crash-非-leader-流程) |
+| 接口契约 | [§22.2.2](interface-contracts.md#222-handle_agent_crash-非-leader-流程) |
 
 ### W4-D20c — `handle_agent_crash` leader 分支
 
@@ -758,8 +758,8 @@ Wave 5（3 人关键路径 + 可并行点）
 | 依赖 | W4-D20b |
 | 测试 | 2 条：leader crash 不触发其他 wake；leader crash 后 agents 数组未变 |
 | 预估 LoC | 40 · 预估人天 0.3 |
-| 接口契约 | [§22.3](./interface-contracts.md#223-handle_agent_crash-leader-分支) |
-| 事实来源 | [aionui-audit §2.1 crash recovery](./aionui-audit.md#21-能力清单) |
+| 接口契约 | [§22.3](interface-contracts.md#223-handle_agent_crash-leader-分支) |
+| 事实来源 | [aionui-audit §2.1 crash recovery](aionui-audit.md#21-能力清单) |
 
 ---
 
@@ -772,8 +772,8 @@ Wave 5（3 人关键路径 + 可并行点）
 | 依赖 | W4-D25c |
 | 测试 | 3 条：命中 "HTTP 429"；命中 "rate limit"；不命中 "syntax error" |
 | 预估 LoC | 50 · 预估人天 0.3 |
-| 接口契约 | [§23](./interface-contracts.md#23-429--rate-limit-识别) |
-| 事实来源 | [aionui-audit §2.1 "429 / 限流识别"](./aionui-audit.md#21-能力清单) |
+| 接口契约 | [§23](interface-contracts.md#23-429--rate-limit-识别) |
+| 事实来源 | [aionui-audit §2.1 "429 / 限流识别"](aionui-audit.md#21-能力清单) |
 
 ---
 
@@ -787,8 +787,8 @@ Wave 5（3 人关键路径 + 可并行点）
 | 测试 | 3 条：teammate stuck → failed + leader 邮箱有通知；leader stuck → 只 failed；wake_timeout handler 调用后不影响其他 slot timer |
 | 预估 LoC | 100 · 预估人天 1.0 |
 | 不能再拆理由 | 同一个 handler 内 leader / 非 leader 是 if/else 决策树，共用前置（set_status + release_lock）；拆分会让 set_status 调用散落 |
-| 接口契约 | [§24](./interface-contracts.md#24-inactivity-watchdog) |
-| 事实来源 | [aionui-audit §2.1 inactivity watchdog](./aionui-audit.md#21-能力清单) |
+| 接口契约 | [§24](interface-contracts.md#24-inactivity-watchdog) |
+| 事实来源 | [aionui-audit §2.1 inactivity watchdog](aionui-audit.md#21-能力清单) |
 
 ---
 
@@ -802,8 +802,8 @@ Wave 5（3 人关键路径 + 可并行点）
 | 测试 | 2 条：并发 10 次 add_agent 同 team → 长度 10；不同 team 并发不互相阻塞 |
 | 预估 LoC | 80 · 预估人天 0.7 |
 | 不能再拆理由 | lock 的申请 / 使用 / 清理三点必须在同一 service 对象内联动，拆开会让 lock entry 泄漏 |
-| 接口契约 | [§25](./interface-contracts.md#25-add_agent_locks-串行化) |
-| 事实来源 | [aionui-audit §8 #14](./aionui-audit.md#8-源码中发现的硬约束agent-行为易坏点) |
+| 接口契约 | [§25](interface-contracts.md#25-add_agent_locks-串行化) |
+| 事实来源 | [aionui-audit §8 #14](aionui-audit.md#8-源码中发现的硬约束agent-行为易坏点) |
 
 ---
 
@@ -816,7 +816,7 @@ Wave 5（3 人关键路径 + 可并行点）
 | 依赖 | 无 |
 | 测试 | 1 条：JSON roundtrip |
 | 预估 LoC | 40 · 预估人天 0.3 |
-| 接口契约 | [§26.1](./interface-contracts.md#261-mcpreadynotification-协议类型) |
+| 接口契约 | [§26.1](interface-contracts.md#261-mcpreadynotification-协议类型) |
 
 ### W4-D24b-1 — `TeamMcpServer` ready 数据结构字段
 
@@ -828,7 +828,7 @@ Wave 5（3 人关键路径 + 可并行点）
 | 测试 | 1 条：构造后两字段均为空 |
 | 预估 LoC | 20 |
 | 预估人天 | 0.2 |
-| 接口契约 | [§26.2.1](./interface-contracts.md#262-server-notify--wait) |
+| 接口契约 | [§26.2.1](interface-contracts.md#262-server-notify--wait) |
 
 ### W4-D24b-2 — `notify_mcp_ready(slot_id)` 方法
 
@@ -840,7 +840,7 @@ Wave 5（3 人关键路径 + 可并行点）
 | 测试 | 2 条：notify 后 latch 中有对应 slot_id；有 waiter 时 notify 唤醒 waiter |
 | 预估 LoC | 30 |
 | 预估人天 | 0.3 |
-| 接口契约 | [§26.2.2](./interface-contracts.md#262-server-notify--wait) |
+| 接口契约 | [§26.2.2](interface-contracts.md#262-server-notify--wait) |
 
 ### W4-D24b-3 — `wait_for_mcp_ready(slot_id, 30s)` graceful
 
@@ -853,8 +853,8 @@ Wave 5（3 人关键路径 + 可并行点）
 | 预估 LoC | 50 |
 | 预估人天 | 0.5 |
 | 不能再拆理由 | `tokio::select!` 两路（notify / sleep）是原子并发原语，拆开引入 race |
-| 接口契约 | [§26.2.3](./interface-contracts.md#262-server-notify--wait) |
-| 事实来源 | [aionui-audit §3.1 "MCP ready 握手"](./aionui-audit.md#31-能力清单) · [aionui-audit §8 #11](./aionui-audit.md#8-源码中发现的硬约束agent-行为易坏点)（graceful timeout） |
+| 接口契约 | [§26.2.3](interface-contracts.md#262-server-notify--wait) |
+| 事实来源 | [aionui-audit §3.1 "MCP ready 握手"](aionui-audit.md#31-能力清单) · [aionui-audit §8 #11](aionui-audit.md#8-源码中发现的硬约束agent-行为易坏点)（graceful timeout） |
 
 ### W4-D24c — Bridge 端发 `mcp_ready` 通知
 
@@ -865,7 +865,7 @@ Wave 5（3 人关键路径 + 可并行点）
 | 依赖 | D6（bridge 主体）+ W4-D24a（协议类型） |
 | 测试 | 1 条集成：bridge 启动 → 连上 mock server → server 在 100ms 内收到 `mcp_ready` |
 | 预估 LoC | 30 · 预估人天 0.2 |
-| 接口契约 | [§26.3](./interface-contracts.md#263-bridge-端发-mcp_ready) |
+| 接口契约 | [§26.3](interface-contracts.md#263-bridge-端发-mcp_ready) |
 
 ---
 
@@ -875,7 +875,7 @@ Wave 5（3 人关键路径 + 可并行点）
 >
 > **拆分原则**：同 §7。Wave 5 是 phase1 最容易出"超模块"的地方，本次全部拆开。
 >
-> **验收门禁**：[README.md §2 Wave 5 验收标准](./README.md#wave-5业务闭环补全19-人)。
+> **验收门禁**：[README.md §2 Wave 5 验收标准](README.md#wave-5业务闭环补全19-人)。
 
 ### W5-D26a — `GuideMcpServer` 结构 + 启停（只 TCP 启停，不含工具）
 
@@ -886,8 +886,8 @@ Wave 5（3 人关键路径 + 可并行点）
 | 依赖 | 无（纯 TCP 框架） |
 | 测试 | 2 条：start 返回成功 addr；stop 后 bind 端口释放 |
 | 预估 LoC | 80 · 预估人天 0.8 |
-| 接口契约 | [§27.1](./interface-contracts.md#271-guidemcpserver-结构--启停) |
-| 事实来源 | [aionui-audit §3.1 Team Guide MCP 生命周期](./aionui-audit.md#31-能力清单) |
+| 接口契约 | [§27.1](interface-contracts.md#271-guidemcpserver-结构--启停) |
+| 事实来源 | [aionui-audit §3.1 Team Guide MCP 生命周期](aionui-audit.md#31-能力清单) |
 
 ### W5-D26b-1 — `aion_create_team` args 解析 + 默认值补全（纯函数）
 
@@ -899,7 +899,7 @@ Wave 5（3 人关键路径 + 可并行点）
 | 测试 | 4 条：summary 缺失 Err；name 缺省用 summary 前 5 词；workspace 缺省继承 caller；全字段自定义优先生效 |
 | 预估 LoC | 70 |
 | 预估人天 | 0.6 |
-| 接口契约 | [§27.2.1](./interface-contracts.md#272-handle_aion_create_team) |
+| 接口契约 | [§27.2.1](interface-contracts.md#272-handle_aion_create_team) |
 
 ### W5-D26b-2 — `handle_aion_create_team` 调 service + 返回结构化
 
@@ -911,8 +911,8 @@ Wave 5（3 人关键路径 + 可并行点）
 | 测试 | 3 条：正常路径 service.create_team 被调且返回含 next_step；service Err 时返 ToolResult.is_error=true；leader 复用 caller_conversation_id |
 | 预估 LoC | 70 |
 | 预估人天 | 0.7 |
-| 接口契约 | [§27.2.2](./interface-contracts.md#272-handle_aion_create_team) |
-| 事实来源 | [aionui-audit §1.2 建团流程](./aionui-audit.md#12-建团流程时序图mcp-spawn) |
+| 接口契约 | [§27.2.2](interface-contracts.md#272-handle_aion_create_team) |
+| 事实来源 | [aionui-audit §1.2 建团流程](aionui-audit.md#12-建团流程时序图mcp-spawn) |
 
 ### W5-D26c — `handle_aion_list_models` handler
 
@@ -923,7 +923,7 @@ Wave 5（3 人关键路径 + 可并行点）
 | 依赖 | W5-D26a + D4 |
 | 测试 | 1 条：返回 JSON schema 和 D4 一致 |
 | 预估 LoC | 40 · 预估人天 0.3 |
-| 接口契约 | [§27.3](./interface-contracts.md#273-handle_aion_list_models) |
+| 接口契约 | [§27.3](interface-contracts.md#273-handle_aion_list_models) |
 
 ### W5-D26d — 建团成功后 emit 3 个 WS 事件
 
@@ -934,7 +934,7 @@ Wave 5（3 人关键路径 + 可并行点）
 | 依赖 | W5-D26b（handler 已出结果）+ W5-D31a（事件类型定义） |
 | 测试 | 1 条集成：建团成功 → WS 订阅者收到三个事件 |
 | 预估 LoC | 50 · 预估人天 0.4 |
-| 接口契约 | [§27.4](./interface-contracts.md#274-aion_create_team-成功后的-ws-事件) |
+| 接口契约 | [§27.4](interface-contracts.md#274-aion_create_team-成功后的-ws-事件) |
 
 ---
 
@@ -948,8 +948,8 @@ Wave 5（3 人关键路径 + 可并行点）
 | 测试 | 2 条：guide 模式 payload 含 backend+conversation_id；team 模式（无 backend env）行为不变 |
 | 预估 LoC | 80 · 预估人天 0.7 |
 | 不能再拆理由 | bridge 的 if/else 分叉是单点入口，分叉条件检查和两条路径选择不能拆分 |
-| 接口契约 | [§28](./interface-contracts.md#28-guide-stdio-bridge-分支) |
-| 事实来源 | [aionui-audit §3.3 stdio↔TCP 桥架构](./aionui-audit.md#33-stdio--tcp-桥架构) |
+| 接口契约 | [§28](interface-contracts.md#28-guide-stdio-bridge-分支) |
+| 事实来源 | [aionui-audit §3.3 stdio↔TCP 桥架构](aionui-audit.md#33-stdio--tcp-桥架构) |
 
 ---
 
@@ -962,7 +962,7 @@ Wave 5（3 人关键路径 + 可并行点）
 | 依赖 | 无 |
 | 测试 | 3 条：白名单命中；非白名单 + mcp_stdio_capable=true 命中；非白名单 + false 不命中 |
 | 预估 LoC | 40 · 预估人天 0.3 |
-| 接口契约 | [§29.1](./interface-contracts.md#291-is_team_capable_backend-纯函数) |
+| 接口契约 | [§29.1](interface-contracts.md#291-is_team_capable_backend-纯函数) |
 
 ### W5-D28b — Guide prompt 注入到 instructions + 互斥 guard
 
@@ -973,8 +973,8 @@ Wave 5（3 人关键路径 + 可并行点）
 | 依赖 | W5-D28a + D5a（prompt builder） + D2（AcpBuildExtra） |
 | 测试 | 3 条：solo claude 含 Guide prompt；已在 team 的 agent 不含；solo backend="unknown" 不含 |
 | 预估 LoC | 60 · 预估人天 0.5 |
-| 接口契约 | [§29.2](./interface-contracts.md#292-guide-prompt-注入到-instructions) |
-| 事实来源 | [aionui-audit §8 #17 Guide 互斥](./aionui-audit.md#8-源码中发现的硬约束agent-行为易坏点) |
+| 接口契约 | [§29.2](interface-contracts.md#292-guide-prompt-注入到-instructions) |
+| 事实来源 | [aionui-audit §8 #17 Guide 互斥](aionui-audit.md#8-源码中发现的硬约束agent-行为易坏点) |
 
 ### W5-D28c — `session/new.mcp_servers` 追加 Guide config + 互斥 guard
 
@@ -985,7 +985,7 @@ Wave 5（3 人关键路径 + 可并行点）
 | 依赖 | W5-D28a + W5-D26（guide config 来源） + W2 D10（mcp_servers 注入已有） |
 | 测试 | 3 条：solo claude 的 mcp_servers 包含 guide；已在 team 的 agent 不包含；solo 非白名单不包含 |
 | 预估 LoC | 60 · 预估人天 0.5 |
-| 接口契约 | [§29.3](./interface-contracts.md#293-session-new-mcp_servers-追加-guide) |
+| 接口契约 | [§29.3](interface-contracts.md#293-session-new-mcp_servers-追加-guide) |
 
 ---
 
@@ -999,7 +999,7 @@ Wave 5（3 人关键路径 + 可并行点）
 | 测试 | 1 条：类型可构造 + 方法签名可编译（trait 对象 Send） |
 | 预估 LoC | 30 |
 | 预估人天 | 0.2 |
-| 接口契约 | [§30.1.1](./interface-contracts.md#301-spawnagentrequest--校验层) |
+| 接口契约 | [§30.1.1](interface-contracts.md#301-spawnagentrequest--校验层) |
 
 ### W5-D29a-2 — `spawn_agent` 校验：caller role == Lead
 
@@ -1011,7 +1011,7 @@ Wave 5（3 人关键路径 + 可并行点）
 | 测试 | 2 条：caller Lead 通过；非 Lead 返 Err |
 | 预估 LoC | 20 |
 | 预估人天 | 0.2 |
-| 接口契约 | [§30.1.2](./interface-contracts.md#301-spawnagentrequest--校验层) |
+| 接口契约 | [§30.1.2](interface-contracts.md#301-spawnagentrequest--校验层) |
 
 ### W5-D29a-3 — `spawn_agent` 校验：name 归一化 + 唯一性
 
@@ -1023,7 +1023,7 @@ Wave 5（3 人关键路径 + 可并行点）
 | 测试 | 2 条：新 name 通过；已有规范化同名返 Err |
 | 预估 LoC | 25 |
 | 预估人天 | 0.2 |
-| 接口契约 | [§30.1.3](./interface-contracts.md#301-spawnagentrequest--校验层) |
+| 接口契约 | [§30.1.3](interface-contracts.md#301-spawnagentrequest--校验层) |
 
 ### W5-D29a-4 — `spawn_agent` 校验：backend 在白名单
 
@@ -1035,8 +1035,8 @@ Wave 5（3 人关键路径 + 可并行点）
 | 测试 | 2 条：白名单通过；非白名单返 Err |
 | 预估 LoC | 25 |
 | 预估人天 | 0.2 |
-| 接口契约 | [§30.1.4](./interface-contracts.md#301-spawnagentrequest--校验层) |
-| 事实来源 | [aionui-audit §2.1 MCP spawn](./aionui-audit.md#21-能力清单) · backend-audit §1.5.2 SPAWN_BACKEND_WHITELIST |
+| 接口契约 | [§30.1.4](interface-contracts.md#301-spawnagentrequest--校验层) |
+| 事实来源 | [aionui-audit §2.1 MCP spawn](aionui-audit.md#21-能力清单) · backend-audit §1.5.2 SPAWN_BACKEND_WHITELIST |
 
 ### W5-D29b — `TeamSessionService::add_agent` 扩展用于 spawn
 
@@ -1048,7 +1048,7 @@ Wave 5（3 人关键路径 + 可并行点）
 | 测试 | 2 条：持锁期间其他 add_agent 阻塞；返回的 TeamAgent 有 slot_id + conv_id |
 | 预估 LoC | 100 · 预估人天 1.0 |
 | 不能再拆理由 | add_agent 的 RMW（read-modify-write）持锁窗口必须在同一函数内完成；拆开会让锁范围失控 |
-| 接口契约 | [§30.2](./interface-contracts.md#302-add_agent-扩展) |
+| 接口契约 | [§30.2](interface-contracts.md#302-add_agent-扩展) |
 
 ### W5-D29c-1 — spawn 后写 `extra.team_mcp_stdio_config`
 
@@ -1060,7 +1060,7 @@ Wave 5（3 人关键路径 + 可并行点）
 | 测试 | 1 条：update_extra 被调且参数含 team_mcp_stdio_config |
 | 预估 LoC | 30 |
 | 预估人天 | 0.2 |
-| 接口契约 | [§30.3.1](./interface-contracts.md#303-write_extra--kill--rebuild) |
+| 接口契约 | [§30.3.1](interface-contracts.md#303-write_extra--kill--rebuild) |
 
 ### W5-D29c-2 — spawn 后 `task_manager.kill` + `get_or_build_task`
 
@@ -1073,7 +1073,7 @@ Wave 5（3 人关键路径 + 可并行点）
 | 预估 LoC | 50 |
 | 预估人天 | 0.4 |
 | 不能再拆理由 | kill + get_or_build_task 是 "进程重启" 组合原语（mcp.md §4.3 已确立这个不可拆语义）；拆开会让 DashMap 状态不一致（kill 成功但 rebuild 失败时无人负责回滚） |
-| 接口契约 | [§30.3.2](./interface-contracts.md#303-write_extra--kill--rebuild) |
+| 接口契约 | [§30.3.2](interface-contracts.md#303-write_extra--kill--rebuild) |
 
 ### W5-D29d-1 — spawn 后写欢迎消息到新 agent mailbox
 
@@ -1085,7 +1085,7 @@ Wave 5（3 人关键路径 + 可并行点）
 | 测试 | 1 条：mailbox 读 new_slot_id 的未读 = 1 条欢迎消息 |
 | 预估 LoC | 20 |
 | 预估人天 | 0.2 |
-| 接口契约 | [§30.4.1](./interface-contracts.md#304-欢迎消息--wake--事件) |
+| 接口契约 | [§30.4.1](interface-contracts.md#304-欢迎消息--wake--事件) |
 
 ### W5-D29d-2 — spawn 后 wake 新 agent
 
@@ -1097,7 +1097,7 @@ Wave 5（3 人关键路径 + 可并行点）
 | 测试 | 1 条：wake 被调且 task_manager.send_message 收到 role prompt payload |
 | 预估 LoC | 20 |
 | 预估人天 | 0.2 |
-| 接口契约 | [§30.4.2](./interface-contracts.md#304-欢迎消息--wake--事件) |
+| 接口契约 | [§30.4.2](interface-contracts.md#304-欢迎消息--wake--事件) |
 
 ### W5-D29d-3 — spawn 后 emit `team.agentSpawned` WS 事件
 
@@ -1109,7 +1109,7 @@ Wave 5（3 人关键路径 + 可并行点）
 | 测试 | 1 条：WS 订阅者收到 team.agentSpawned 事件且 payload 正确 |
 | 预估 LoC | 20 |
 | 预估人天 | 0.2 |
-| 接口契约 | [§30.4.3](./interface-contracts.md#304-欢迎消息--wake--事件) |
+| 接口契约 | [§30.4.3](interface-contracts.md#304-欢迎消息--wake--事件) |
 
 ---
 
@@ -1123,7 +1123,7 @@ Wave 5（3 人关键路径 + 可并行点）
 | 测试 | 2 条：approved 走 approved 分支；普通消息不走 |
 | 预估 LoC | 20 |
 | 预估人天 | 0.2 |
-| 接口契约 | [§31.1.1](./interface-contracts.md#311-approved-拦截) |
+| 接口契约 | [§31.1.1](interface-contracts.md#311-approved-拦截) |
 
 ### W5-D30a-2 — approved 处理：remove_agent + 通知 leader + wake
 
@@ -1135,8 +1135,8 @@ Wave 5（3 人关键路径 + 可并行点）
 | 测试 | 3 条：remove_agent 被调；leader 邮箱有通知；leader 被 wake |
 | 预估 LoC | 60 |
 | 预估人天 | 0.5 |
-| 接口契约 | [§31.1.2](./interface-contracts.md#311-approved-拦截) |
-| 事实来源 | [aionui-audit §2.1 shutdown 协议](./aionui-audit.md#21-能力清单) |
+| 接口契约 | [§31.1.2](interface-contracts.md#311-approved-拦截) |
+| 事实来源 | [aionui-audit §2.1 shutdown 协议](aionui-audit.md#21-能力清单) |
 
 ### W5-D30b — `team_send_message` 识别 `shutdown_rejected: <reason>`
 
@@ -1147,7 +1147,7 @@ Wave 5（3 人关键路径 + 可并行点）
 | 依赖 | W5-D30a（共享 team_send_message 的拦截点，merge 顺序需协调） |
 | 测试 | 2 条：rejected 触发 leader 通知；remove_agent 未被调 |
 | 预估 LoC | 50 · 预估人天 0.4 |
-| 接口契约 | [§31.2](./interface-contracts.md#312-rejected-拦截) |
+| 接口契约 | [§31.2](interface-contracts.md#312-rejected-拦截) |
 
 ### W5-D30c — `shutdown_agent` 目标 role=Lead 校验
 
@@ -1158,8 +1158,8 @@ Wave 5（3 人关键路径 + 可并行点）
 | 依赖 | 无 |
 | 测试 | 1 条：leader 调 shutdown_agent(target=leader) 返 Err |
 | 预估 LoC | 30 · 预估人天 0.2 |
-| 接口契约 | [§31.3](./interface-contracts.md#313-shutdown_agent-目标-role-校验) |
-| 事实来源 | [aionui-audit §2.1 "Leader 不可 shutdown"](./aionui-audit.md#21-能力清单) |
+| 接口契约 | [§31.3](interface-contracts.md#313-shutdown_agent-目标-role-校验) |
+| 事实来源 | [aionui-audit §2.1 "Leader 不可 shutdown"](aionui-audit.md#21-能力清单) |
 
 ### W5-D30d-1 — `remove_agent` 改造：`task_manager.kill`
 
@@ -1171,7 +1171,7 @@ Wave 5（3 人关键路径 + 可并行点）
 | 测试 | 2 条：kill 被调；kill NotFound 不 panic |
 | 预估 LoC | 25 |
 | 预估人天 | 0.2 |
-| 接口契约 | [§31.4.1](./interface-contracts.md#314-remove_agent-真-kill) |
+| 接口契约 | [§31.4.1](interface-contracts.md#314-remove_agent-真-kill) |
 
 ### W5-D30d-2 — `remove_agent` 改造：清 `active_wakes` / `wake_timeouts` / `finalized_turns`
 
@@ -1184,7 +1184,7 @@ Wave 5（3 人关键路径 + 可并行点）
 | 预估 LoC | 15 |
 | 预估人天 | 0.2 |
 | 不能再拆理由 | 3 次 `.remove()` 调用，拆开就是"一人一行代码"的荒谬粒度 |
-| 接口契约 | [§31.4.2](./interface-contracts.md#314-remove_agent-真-kill) |
+| 接口契约 | [§31.4.2](interface-contracts.md#314-remove_agent-真-kill) |
 
 ### W5-D30d-3 — `remove_agent` 改造：`slots` 移除 + emit `team.agentRemoved`
 
@@ -1196,8 +1196,8 @@ Wave 5（3 人关键路径 + 可并行点）
 | 测试 | 2 条：slots 里无该 slot_id；WS 订阅者收到 agentRemoved 事件 |
 | 预估 LoC | 25 |
 | 预估人天 | 0.2 |
-| 接口契约 | [§31.4.3](./interface-contracts.md#314-remove_agent-真-kill) |
-| 事实来源 | [aionui-audit §2.1 TeammateManager.removeAgent](./aionui-audit.md#21-能力清单) |
+| 接口契约 | [§31.4.3](interface-contracts.md#314-remove_agent-真-kill) |
+| 事实来源 | [aionui-audit §2.1 TeammateManager.removeAgent](aionui-audit.md#21-能力清单) |
 
 ---
 
@@ -1210,8 +1210,8 @@ Wave 5（3 人关键路径 + 可并行点）
 | 依赖 | 无 |
 | 测试 | 2 条：10 个 phase serde roundtrip；两个 payload 序列化字段齐 |
 | 预估 LoC | 60 · 预估人天 0.4 |
-| 接口契约 | [§32.1](./interface-contracts.md#321-teammcpphase--payload-类型) |
-| 事实来源 | [aionui-audit §7.6 事件](./aionui-audit.md#76-事件--ipc后端等价需提供-websocket-或-sse) |
+| 接口契约 | [§32.1](interface-contracts.md#321-teammcpphase--payload-类型) |
+| 事实来源 | [aionui-audit §7.6 事件](aionui-audit.md#76-事件--ipc后端等价需提供-websocket-或-sse) |
 
 ### W5-D31b-1 — `team.mcpStatus` tcp 层 2 点广播（mcp/server.rs）
 
@@ -1223,7 +1223,7 @@ Wave 5（3 人关键路径 + 可并行点）
 | 测试 | 2 条：正常 start 观察到 tcp_ready；port 冲突 → tcp_error |
 | 预估 LoC | 30 |
 | 预估人天 | 0.3 |
-| 接口契约 | [§32.2.1](./interface-contracts.md#322-10-phase-广播点) |
+| 接口契约 | [§32.2.1](interface-contracts.md#322-10-phase-广播点) |
 
 ### W5-D31b-2 — `team.mcpStatus` service 层 6 点广播（service.rs）
 
@@ -1235,7 +1235,7 @@ Wave 5（3 人关键路径 + 可并行点）
 | 测试 | 2 条集成：正常 ensure_session 观察到 session_ready；模拟 update_extra 失败 → config_write_failed |
 | 预估 LoC | 40 |
 | 预估人天 | 0.4 |
-| 接口契约 | [§32.2.2](./interface-contracts.md#322-10-phase-广播点) |
+| 接口契约 | [§32.2.2](interface-contracts.md#322-10-phase-广播点) |
 
 ### W5-D31b-3 — `team.mcpStatus` bridge 层 2 点广播（app/bridge.rs）
 
@@ -1247,7 +1247,7 @@ Wave 5（3 人关键路径 + 可并行点）
 | 测试 | 1 条集成：bridge 启动 → 观察到 mcp_tools_waiting → 观察到 mcp_tools_ready |
 | 预估 LoC | 25 |
 | 预估人天 | 0.2 |
-| 接口契约 | [§32.2.3](./interface-contracts.md#322-10-phase-广播点) |
+| 接口契约 | [§32.2.3](interface-contracts.md#322-10-phase-广播点) |
 
 ### W5-D31c — `teammate_message` 左气泡 emit
 
@@ -1258,8 +1258,8 @@ Wave 5（3 人关键路径 + 可并行点）
 | 依赖 | W5-D31a |
 | 测试 | 2 条：teammate 有 2 条 unread → emit 2 次；Lead 有 2 条 unread → emit 0 次 |
 | 预估 LoC | 40 · 预估人天 0.3 |
-| 接口契约 | [§32.3](./interface-contracts.md#323-teammate_message-emit) |
-| 事实来源 | [aionui-audit §2.1 "active 期间输入字节流"](./aionui-audit.md#21-能力清单) |
+| 接口契约 | [§32.3](interface-contracts.md#323-teammate_message-emit) |
+| 事实来源 | [aionui-audit §2.1 "active 期间输入字节流"](aionui-audit.md#21-能力清单) |
 
 ---
 
@@ -1377,7 +1377,7 @@ Wave 5（3 人关键路径 + 可并行点）
 1. **测试先行**：每个模块必须先写 2–4 条单元/集成测试（见各模块"测试策略"行），再开工；PR 必须带测试证据
 2. **禁 mock 逃课**：D4 的 descriptor 文本要对比 team-prompts.md 原文；D5 的 builder 要对比 AionUi 源码拷贝；D9/D11 的集成测试用 `MockWorkerTaskManager`（**合法 mock**，只为隔离真 ACP 进程）但必须 assert 调用顺序和参数
 3. **一次性交付**：按 leader 规则 #4，每个模块交付 = 该开发者下线；有返工派新人接手（每人只处理一个模块一次）
-4. **文档交接**：每个模块 PR 必须更新 [interface-contracts.md](./interface-contracts.md) 的对应 section 状态（TODO → Shipped）
+4. **文档交接**：每个模块 PR 必须更新 [interface-contracts.md](interface-contracts.md) 的对应 section 状态（TODO → Shipped）
 5. **CLAUDE.md 规则**：符合"只管 backend / 只 ACP / 事实来源是审计报告"
 
 ---

@@ -108,7 +108,15 @@ fn build_aionrs_final_input_dump_value(
     })
 }
 
+struct DiagnosticBinding {
+    owner: String,
+    endpoint: Option<String>,
+    skills: serde_json::Value,
+    baitong: Option<Arc<aionui_baitong::BaitongService>>,
+}
+
 pub struct AionrsAgentManager {
+    diagnostic_binding: Option<DiagnosticBinding>,
     runtime: AgentRuntime,
     engine: Mutex<AgentEngine>,
     subagents: Option<Arc<SubagentRecorder>>,
@@ -144,6 +152,26 @@ impl Drop for AionrsAgentManager {
 }
 
 impl AionrsAgentManager {
+    pub(crate) fn bind_diagnostics(
+        &mut self,
+        owner: String,
+        endpoint: Option<String>,
+        skills: serde_json::Value,
+        baitong: Option<Arc<aionui_baitong::BaitongService>>,
+    ) {
+        if let Some(context) =
+            crate::runtime_diagnostics::context(&owner, self.runtime.conversation_id(), "", endpoint.clone())
+        {
+            context.emit("agent_loaded", skills.clone());
+        }
+        self.diagnostic_binding = Some(DiagnosticBinding {
+            owner,
+            endpoint,
+            skills,
+            baitong,
+        });
+    }
+
     pub async fn new(
         conversation_id: String,
         workspace: String,
@@ -319,6 +347,7 @@ impl AionrsAgentManager {
         runtime.transition_to(ConversationStatus::Pending);
 
         Ok(Self {
+            diagnostic_binding: None,
             runtime,
             engine: Mutex::new(engine),
             subagents,
@@ -470,6 +499,31 @@ impl IAgentTask for AionrsAgentManager {
         if let Some(recorder) = &self.subagents {
             recorder.begin_turn(&turn_anchor);
         }
+        let diagnostics = self.diagnostic_binding.as_ref().and_then(|binding| {
+            crate::runtime_diagnostics::context(
+                &binding.owner,
+                self.runtime.conversation_id(),
+                &turn_anchor,
+                binding.endpoint.clone(),
+            )
+        });
+        if let Some(context) = &diagnostics {
+            let binding = self
+                .diagnostic_binding
+                .as_ref()
+                .expect("diagnostic scope has a factory binding");
+            context.emit("turn_start", serde_json::json!({"backend": "aionrs", "provider": if binding.baitong.is_some() { "baitong" } else { "external" }}));
+            context.emit("agent_snapshot", binding.skills.clone());
+            if let Some(snapshot) = binding
+                .baitong
+                .as_ref()
+                .and_then(|service| service.diagnostic_snapshot())
+            {
+                context.emit("auth_snapshot", snapshot);
+            }
+        }
+        let mut diagnostic_guard = aion_types::diagnostics::DiagnosticGuard::new(diagnostics.clone(), "turn_end");
+        engine.set_diagnostics(diagnostics.clone());
         engine.set_next_turn_id(Some(turn_anchor));
 
         if let Some(vision) = self.vision.as_ref() {
@@ -537,6 +591,16 @@ impl IAgentTask for AionrsAgentManager {
             }
         };
 
+        diagnostic_guard.finish(serde_json::json!({"termination": match &result { Some(Ok(_)) => "completed", Some(Err(_)) => "engine_error", None => "cancelled" }}));
+        if let (Some(context), Some(binding)) = (&diagnostics, &self.diagnostic_binding)
+            && let Some(snapshot) = binding
+                .baitong
+                .as_ref()
+                .and_then(|service| service.diagnostic_snapshot())
+        {
+            context.emit("auth_snapshot", snapshot);
+        }
+        engine.set_diagnostics(None);
         engine.drain_subagents().await;
         if let Some(recorder) = &self.subagents {
             recorder.flush().await;

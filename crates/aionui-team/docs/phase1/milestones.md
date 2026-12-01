@@ -2,9 +2,9 @@
 
 > **原则**：每个里程碑必须有"可观测的证据"（命令输出 / 日志 / 截图 / WS 事件流 / 测试通过日志）才能声明完成。凭代码 review 说"看起来对"不算。
 >
-> **相关文档**：[README.md](./README.md) · [modules.md](./modules.md) · [interface-contracts.md](./interface-contracts.md)
+> **相关文档**：[README.md](README.md) · [modules.md](modules.md) · [interface-contracts.md](interface-contracts.md)
 >
-> **事实来源**：[backend-audit.md §3.4](./backend-audit.md#34-p0-gap-连锁关系修正版) 的 P0 连锁图 · [aionui-audit.md §2.1](./aionui-audit.md#21-能力清单)
+> **事实来源**：[backend-audit.md §3.4](backend-audit.md#34-p0-gap-连锁关系修正版) 的 P0 连锁图 · [aionui-audit.md §2.1](aionui-audit.md#21-能力清单)
 
 ---
 
@@ -40,9 +40,9 @@ M0 共识冻结 → M1 W1 完工 → M2 W2 骨架 → M3 W2 闭环跑通 → M4 
 **时点**：所有 Wave 1 开工前。
 
 **产出物清单**：
-- ✅ [interface-contracts.md](./interface-contracts.md) 已写完（本次产出的一部分）
+- ✅ [interface-contracts.md](interface-contracts.md) 已写完（本次产出的一部分）
 - ⬜ 所有 Wave 1 模块认领人 Ack 过 §1–§8 的签名，**文字确认"按这个签名开工"**
-- ⬜ SDK `McpServer` variant 形状由 D3 先读一次真实源码并在 PR 注释里贴出 —— [backend-audit.md §9 第 1 项](./backend-audit.md#9-仍需进一步确认的事项) 标为必须先确认
+- ⬜ SDK `McpServer` variant 形状由 D3 先读一次真实源码并在 PR 注释里贴出 —— [backend-audit.md §9 第 1 项](backend-audit.md#9-仍需进一步确认的事项) 标为必须先确认
 
 **验收证据**：
 1. team lead 私聊收到每个 D1–D6 开发者的"已读并 ack"回执
@@ -79,7 +79,7 @@ M0 共识冻结 → M1 W1 完工 → M2 W2 骨架 → M3 W2 闭环跑通 → M4 
 - D5 prompt 对齐：同样方法对 `LEAD_PROMPT_TEMPLATE` / `TEAMMATE_PROMPT_TEMPLATE` / `TEAM_GUIDE_PROMPT_TEMPLATE` 三个常量做 diff，证据贴在 PR 里
 
 **不通过的典型信号**：
-- 任何 descriptor 或 prompt 常量"改写成了更清晰的版本" → 驳回，按 AionUi 原文重改（[aionui-audit §8 #5](./aionui-audit.md#8-源码中发现的硬约束agent-行为易坏点)）
+- 任何 descriptor 或 prompt 常量"改写成了更清晰的版本" → 驳回，按 AionUi 原文重改（[aionui-audit §8 #5](aionui-audit.md#8-源码中发现的硬约束agent-行为易坏点)）
 - D6 bridge 丢弃了 `auth_token` 没有带入 TCP 请求 → 驳回
 
 **依赖**：M0 通过。
@@ -127,7 +127,7 @@ M0 共识冻结 → M1 W1 完工 → M2 W2 骨架 → M3 W2 闭环跑通 → M4 
 - ⬜ 本地机器安装 `claude --experimental-acp` 并跑通 smoke
 - ⬜ 测试日志 / WS 事件流贴到 phase1 PR
 
-**smoke test 脚本**（对应 [README.md §3](./README.md) 的 8 步）：
+**smoke test 脚本**（对应 [README.md §3](README.md) 的 8 步）：
 
 ```
 Step 1  POST /api/teams           — 创建 team: {name:"smoke-team", agents:[{name:"lead",backend:"acp",model:"claude-sonnet-4"}, {name:"coder",backend:"acp",model:"claude-sonnet-4"}]}
@@ -164,8 +164,8 @@ Step 8  断言 5：60s 内 WS 出现 team.agentStatusChanged.Working（coder 被
 - ⬜ Wave 1 + Wave 2 所有 PR rebase 到 main 并合并
 - ⬜ `cargo build --release` 无 warning
 - ⬜ `cargo test --workspace` 全绿（包含 smoke 标记为 `#[ignore]` —— 真 CLI 测试不进 CI，但代码必须 compile）
-- ⬜ [README.md](./README.md) 状态区更新："Wave 1 / Wave 2 / Smoke Test" 三项 ✅
-- ⬜ [interface-contracts.md](./interface-contracts.md) §1–§10 状态更新为 "Shipped"
+- ⬜ [README.md](README.md) 状态区更新："Wave 1 / Wave 2 / Smoke Test" 三项 ✅
+- ⬜ [interface-contracts.md](interface-contracts.md) §1–§10 状态更新为 "Shipped"
 - ⬜ Wave 3 / Wave 4 的 §13–§26 接口契约解冻；对应开发者 ack 自己的模块
 - ⬜ Wave 3 / Wave 4 可以开始分配人 + 并行开工
 
@@ -213,7 +213,7 @@ Step 8  断言 5：60s 内 WS 出现 team.agentStatusChanged.Working（coder 被
 
 **关键对齐点**：
 - W3-D16 的 trait `ITeamMessageRouter` 放 `aionui-conversation` 或中间层，**禁止** `aionui-conversation` 反向依赖 `aionui-team`
-- W3-D14 的 `renamed_agents` map 要能被 W2 D5 的 prompt builder 读到；若 D5 在 W2 阶段未预留参数，M5 里回头补 builder 参数（按 [interface-contracts.md §5](./interface-contracts.md#5-aionui-teamprompts-大幅扩写wave-1--模块-d5) 本来就有）
+- W3-D14 的 `renamed_agents` map 要能被 W2 D5 的 prompt builder 读到；若 D5 在 W2 阶段未预留参数，M5 里回头补 builder 参数（按 [interface-contracts.md §5](interface-contracts.md#5-aionui-teamprompts-大幅扩写wave-1--模块-d5) 本来就有）
 
 **不通过的典型信号**：
 - W3-D12 的实现把越权访问暴露成 `Forbidden` 而不是 `NotFound` → 驳回（信息泄漏）
@@ -394,15 +394,15 @@ Step 8  断言 5：60s 内 WS 出现 team.agentStatusChanged.Working（coder 被
 - ⬜ Wave 1–5 全部 PR 合并到 main
 - ⬜ `cargo build --release` 无 warning
 - ⬜ `cargo test --workspace` 全绿
-- ⬜ [README.md](./README.md) 状态区所有里程碑 ✅
-- ⬜ [interface-contracts.md](./interface-contracts.md) §1–§32 全部 "Shipped"
+- ⬜ [README.md](README.md) 状态区所有里程碑 ✅
+- ⬜ [interface-contracts.md](interface-contracts.md) §1–§32 全部 "Shipped"
 - ⬜ 未覆盖的 P1/P2 项（若有，如 preset assistant 体系）整理成 phase2 backlog
 
 **验收证据**：
 1. 后端独立 e2e 手工跑 Wave 2 smoke + Wave 4 可靠性 smoke + Wave 5 全量 e2e，证据齐全
 2. 所有 PR 链接集中列在 phase1 交付 PR 的 body
 3. 文档页面所有链接都能点开
-4. 两个新开发者（未参与 phase1 的人）按 [README.md §7 开发者入口](./README.md#7-开发者入口) 能在 30 分钟内理清某个模块的上下文
+4. 两个新开发者（未参与 phase1 的人）按 [README.md §7 开发者入口](README.md#7-开发者入口) 能在 30 分钟内理清某个模块的上下文
 
 **依赖**：M7 通过。
 

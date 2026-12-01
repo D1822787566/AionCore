@@ -71,6 +71,7 @@ pub struct AppServices {
     /// Baitong local adapter bridge. Owns the adapter child process and is the
     /// single runtime source for its configuration (phase 1).
     pub baitong_service: Arc<BaitongService>,
+    pub prompt_template_service: Arc<aionui_extension::prompt_templates::PromptTemplateService>,
     /// Model provider service, shared by the system router and the Baitong
     /// managed-provider sink so both see the same repository and key.
     pub provider_service: ProviderService,
@@ -266,6 +267,16 @@ impl AppServices {
 
         let provider_repo = Arc::new(SqliteProviderRepository::new(database.pool().clone()));
         let event_bus = Arc::new(BroadcastEventBus::new(256));
+        let prompt_template_service = Arc::new(
+            aionui_extension::prompt_templates::PromptTemplateService::new(
+                Arc::new(aionui_db::SqlitePromptTemplateRepository::new(database.pool().clone())),
+                Arc::new(aionui_db::SqliteClientPreferenceRepository::new(
+                    database.pool().clone(),
+                )),
+                event_bus.clone(),
+            )
+            .map_err(std::io::Error::other)?,
+        );
         // One instance for both the system router and the Baitong
         // managed-provider sink: two instances would still share the table, but
         // splitting the construction is how the two drift on key or repo.
@@ -468,6 +479,7 @@ impl AppServices {
         Ok(Self {
             database,
             baitong_service,
+            prompt_template_service,
             provider_service,
             jwt_service: Arc::new(JwtService::new(secret.clone())),
             antigravity_hook_tokens,

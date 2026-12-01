@@ -68,7 +68,7 @@ User                HTTP            TeamSession       Scheduler        Mailbox  
 
 ## MCP Server（Agent ↔ Scheduler 的桥）
 
-完整协议、工具清单、后端 GAP 请看 [mcp.md](./mcp.md)。这里只记跟调度强相关的要点。
+完整协议、工具清单、后端 GAP 请看 [mcp.md](mcp.md)。这里只记跟调度强相关的要点。
 
 架构里的位置：
 

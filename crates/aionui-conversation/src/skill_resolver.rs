@@ -2,9 +2,9 @@
 //! `ConversationService` can compute the initial snapshot without forcing
 //! every test setup to stand up a real `SkillPaths` and skill repository.
 
-use std::sync::Arc;
+use std::{collections::HashSet, sync::Arc};
 
-use aionui_db::ISkillRepository;
+use aionui_db::{DbError, ISkillRepository};
 pub use aionui_extension::ResolvedAgentSkill;
 // Frontmatter stripping lives in `aionui-extension` so this channel and the
 // `aioncore skills show` command return byte-identical bodies. A local copy is
@@ -32,6 +32,11 @@ pub trait SkillResolver: Send + Sync {
     /// Returns the sorted list of auto-inject builtin skill names currently
     /// available on this installation.
     async fn auto_inject_names(&self) -> Vec<String>;
+
+    /// Find deleted names before creating a new snapshot. Existing snapshots can still resolve them.
+    async fn deleted_names_for_user(&self, _user_id: &str, _names: &[String]) -> Result<HashSet<String>, DbError> {
+        Ok(HashSet::new())
+    }
 
     /// Resolve each skill name to its on-disk source directory, using the
     /// same search order as `materialize_skills_for_agent`.
@@ -114,6 +119,21 @@ async fn load_resolved_skill_bodies(skills: &[ResolvedAgentSkill]) -> Vec<Loaded
 
 #[async_trait]
 impl SkillResolver for ExtensionSkillResolver {
+    async fn deleted_names_for_user(&self, user_id: &str, names: &[String]) -> Result<HashSet<String>, DbError> {
+        let mut deleted = HashSet::new();
+        for name in names {
+            if self
+                .skill_repo
+                .find_by_name_any_for_user(user_id, name)
+                .await?
+                .is_some_and(|row| row.deleted_at.is_some())
+            {
+                deleted.insert(name.clone());
+            }
+        }
+        Ok(deleted)
+    }
+
     async fn auto_inject_names(&self) -> Vec<String> {
         match aionui_extension::list_available_skills_with_repo(&self.paths, self.skill_repo.as_ref()).await {
             Ok(items) => {

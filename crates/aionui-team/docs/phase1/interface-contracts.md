@@ -3,11 +3,11 @@
 > **原则**：所有模块的 Rust 签名在 Wave 1 开工前冻结；后续模块照此实现，Wave 2 串联时不改签名。
 >
 > **事实来源**：
-> - [backend-audit.md](./backend-audit.md) §1.10 / §1.11 / §4.1–§4.8
-> - [aionui-audit.md](./aionui-audit.md) §2.1 / §3.1 / §4 / §7
+> - [backend-audit.md](backend-audit.md) §1.10 / §1.11 / §4.1–§4.8
+> - [aionui-audit.md](aionui-audit.md) §2.1 / §3.1 / §4 / §7
 > - [mcp.md](../mcp.md) §4.5 / §4.6
 >
-> **相关文档**：[README.md](./README.md) · [modules.md](./modules.md) · [milestones.md](./milestones.md)
+> **相关文档**：[README.md](README.md) · [modules.md](modules.md) · [milestones.md](milestones.md)
 >
 > **范围**：只覆盖 phase1 范围（ACP + 最小闭环）。Wave 1 的契约在 §1/§2/§3/§4；Wave 2 的契约在 §5/§6/§7/§8。
 
@@ -496,7 +496,7 @@ pub fn build_team_state(
 - `ensure_session` 已经把 `team_mcp_stdio_config` 落到 `conversation.extra`，factory 反序列化 `AcpBuildExtra` 自然带上该字段 —— conversation service 无需感知 team
 - 避免下游 crate 依赖上游
 
-**影响**：phase1 的 smoke test 只通过 `POST /api/teams/{id}/messages` 入口（见 [README.md §3](./README.md)）。`POST /api/conversations/{id}/messages` 对 team 成员 conversation 的行为 phase1 **未定义**（Wave 2 之后再决策）。
+**影响**：phase1 的 smoke test 只通过 `POST /api/teams/{id}/messages` 入口（见 [README.md §3](README.md)）。`POST /api/conversations/{id}/messages` 对 team 成员 conversation 的行为 phase1 **未定义**（Wave 2 之后再决策）。
 
 ---
 

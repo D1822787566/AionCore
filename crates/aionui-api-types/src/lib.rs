@@ -109,12 +109,12 @@ pub use conversation::{
     ConversationArtifactResponse, ConversationArtifactStatus, ConversationAssistantIdentityResponse,
     ConversationCompactionAuditKind, ConversationCompactionAuditListResponse, ConversationCompactionAuditResponse,
     ConversationListResponse, ConversationMcpStatus, ConversationMcpStatusKind, ConversationNameUpdatedPayload,
-    ConversationResponse, ConversationRuntimeStateKind, ConversationRuntimeSummary, CreateConversationRequest,
-    EnsureConversationRuntimeResponse, ForkCapabilityView, ForkConversationRequest, ListConversationsQuery,
-    ListMessagesQuery, McpRuntimeSnapshot, MessageListResponse, MessageResponse, MessageSearchItem,
-    MessageSearchResponse, MessageStatusChangedPayload, PromptCapabilityView, SearchMessagesQuery, SendMessageRequest,
-    SendMessageResponse, SessionRef, SwitchConversationWorkspaceRequest, UpdateConversationArtifactRequest,
-    UpdateConversationRequest,
+    ConversationResponse, ConversationRuntimeDiagnosticsResponse, ConversationRuntimeStateKind,
+    ConversationRuntimeSummary, CreateConversationRequest, EnsureConversationRuntimeResponse, ForkCapabilityView,
+    ForkConversationRequest, ListConversationsQuery, ListMessagesQuery, McpRuntimeSnapshot, MessageListResponse,
+    MessageResponse, MessageSearchItem, MessageSearchResponse, MessageStatusChangedPayload, PromptCapabilityView,
+    SearchMessagesQuery, SendMessageRequest, SendMessageResponse, SessionRef, SwitchConversationWorkspaceRequest,
+    UpdateConversationArtifactRequest, UpdateConversationRequest,
 };
 pub use conversation_tools::{
     CONVERSATION_TOOLS_SCHEMA_VERSION, ConversationCliEnvelope, ConversationCliMeta, ConversationCreateAssistant,
@@ -266,5 +266,6 @@ mod config_operation_inputs;
 mod config_operations;
 mod file_operations;
 mod operation_contract;
+pub mod prompt_templates;
 pub use config_operations::config_operation_capabilities;
 pub use operation_contract::{AION_OPERATION_CONTRACT_VERSION, aion_operation_contract};
