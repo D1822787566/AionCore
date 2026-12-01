@@ -1,6 +1,6 @@
 ---
 name: officecli
-description: Create, analyze, proofread, and edit Office files. In AionUi, prepare existing .xls, .xlsx, .docx and .pptx through file.prepare, then use HSSF for actual XLS and OfficeCLI for modern formats. Use for Office attachments or local files.
+description: Create, analyze, proofread or edit Office attachments/local files. In AionUi, use file.prepare for existing .xls/.xlsx/.docx/.pptx; HSSF handles actual XLS and OfficeCLI handles modern formats.
 ---
 
 > **⚠️ Platform note — read before running any command.** The shell snippets in this skill are written for **macOS / Linux** (bash/zsh). Always check which OS you are on first. On **Windows** do **not** run them verbatim — the underlying tool/CLI commands are usually cross-platform, but the surrounding shell syntax is not. Translate it to PowerShell before running:
