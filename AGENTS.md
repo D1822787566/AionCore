@@ -134,7 +134,7 @@ Every domain crate must follow:
 ## Code Style
 
 - Rust 2024 edition, stable toolchain (pinned in `rust-toolchain.toml`)
-- Comments in English, commit messages in English
+- Comments in English; workspace commits use Chinese subject descriptions and bodies, retaining Conventional Commit type markers and the [workspace proposal fields](../docs/DOCUMENTATION_GOVERNANCE.md#中文提交信息模板).
 - Each `.rs` file follows single responsibility — one module, one concern
 - Target under 1000 lines per `.rs` file; exceeding it is a signal to split into submodules, not a hard limit (test files exempt)
 
