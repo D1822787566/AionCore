@@ -1,6 +1,6 @@
 ---
 name: officecli
-description: Create, analyze, proofread or edit Office attachments/local files. In AionUi, use file.prepare for existing .xls/.xlsx/.docx/.pptx; HSSF handles actual XLS and OfficeCLI handles modern formats.
+description: Create, read, analyze or edit readable Office files. HSSF handles actual XLS; OfficeCLI handles XLSX/DOCX/PPTX. File decryption runs separately.
 ---
 
 > **⚠️ Platform note — read before running any command.** The shell snippets in this skill are written for **macOS / Linux** (bash/zsh). Always check which OS you are on first. On **Windows** do **not** run them verbatim — the underlying tool/CLI commands are usually cross-platform, but the surrounding shell syntax is not. Translate it to PowerShell before running:
@@ -23,44 +23,80 @@ description: Create, analyze, proofread or edit Office attachments/local files. 
 
 AI-friendly CLI for .docx, .xlsx, .pptx. Single binary, no dependencies, no Office installation needed.
 
-## Existing local files and attachments in AionUi
+## Readable local files and attachments in AionUi
 
-For **every existing `.xls`, `.xlsx`, `.docx` and `.pptx`**, use the same built-in
-`AionOperation` lifecycle. Call `operation.describe` for exact fields. The host
-supplies the conversation identity, frozen task directory, service configuration
-and runtime bundle paths; these are not model input. New documents created from
-scratch use OfficeCLI's create workflow below.
+This Skill reads and writes readable Office files. File decryption is a separate
+workflow: do not call `file.prepare` or perform file acquisition from this Skill.
+If an engine cannot read a file, report the actual error and file path; a saved
+copy or a state query does not prove readable content. New documents use
+OfficeCLI's create workflow below.
 
-1. Call `file.prepare` with only the original absolute `source_path` in `input`
-   and `confirm: true` on the AionOperation call. The tool preserves the original
-   and creates this processing record's working files in the frozen session directory.
-   Ordinary files get a local copy. Known-protected files follow the complete
-   internal chain: staging copy → HTTP upload → returned `uploaded_files[0].save_path`, including
-   the server's `unlock_` prefix → poll that path's metadata without opening its
-   contents → CMD invokes bundled SCP to retrieve → check the local download's
-   protection marker → CMD move restores the original name → validate. The tool handles
-   the prefix and remote paths internally; do not reconstruct paths or run these
-   transfer commands yourself. The SDK allows 240 seconds for `file.prepare`;
-   other helper operations retain 120 seconds.
-2. Keep the returned `processing_id`, actual `working_path`, `original_working_path`,
-   `working_sha256`, `source_sha256`, `format`, `detected_format`, `engine` and
-   preparation status, stage, protection and per-stage facts. Use the **current
-   returned working path** for all later engine commands; do not derive it from
-   the original filename or create another unregistered editing copy. A protected
-   result can have a different hash from the original. `prepare: passed` with
-   `readback: not_run` means preparation finished and content has yet to be opened.
-   Continue to an engine only after preparation passed. After a failure or lost
-   reply, query a known `processing_id` with `file.inspect` and `state_only: true`
-   to recover state and the current hash. This query never opens HSSF or OfficeCLI.
-   Incomplete preparation also never launches an engine, even if `state_only` is
-   omitted (its default is false). Preserve the actual error and stage; a state
-   query, saved copy or missing known protection marker does not prove readable content.
-3. Choose the engine from the returned actual `format` and `engine`, rather than
-   the input suffix. An `.xls` name can contain XLSX. Report a format mismatch;
-   use the tool's current engine `working_path` and do not rename the file yourself.
-   `original_working_path` identifies the preserved original-name copy when an
-   engine working path differs; it is not a second editing target.
-   An unknown format or failed engine read is not a content success.
+### Files without a processing record
+
+A readable local file needs no `processing_id`. For a read-only request, open the
+supplied file with the appropriate engine and return the requested content.
+Before editing a modern Office file, create a separate working copy in a unique
+subdirectory of the current task's session directory. Keep the original and its
+SHA-256 unchanged. Choose a new final filename in that session directory, outside
+the temporary subdirectory, and never overwrite an existing file. Actual XLS
+writes already create a new output file through HSSF; do not edit the original.
+Keep the existing 256 MiB single-file limit.
+
+**XLSX, DOCX and PPTX:** run the managed OfficeCLI through `ExecCommand`. Read the
+structure first; edit only the working copy. Close to save, reopen, then verify
+the requested changes with `get --json` and the existing `validate` / `view issues`
+checks. Close again, deliver the verified file under its new final name, reopen
+that final file and verify the requested content. Only then clean this task's
+explicitly tracked temporary files. Reading alone creates no delivery obligation.
+
+**Actual XLS:** use the bundled Java/HSSF bridge through `ExecCommand` and
+`AIONUI_HSSF_HOME`. It accepts one UTF-8 JSON request on stdin and returns one JSON
+response; use its `success`, `data` and `error` fields together with the exit code.
+Write the request to a UTF-8 JSON file with the Write tool. On Windows PowerShell:
+
+```powershell
+$hssfRoot = $env:AIONUI_HSSF_HOME
+$javaExe = Join-Path $hssfRoot 'runtime/bin/java.exe'
+$classPath = (Join-Path $hssfRoot 'classes') + [IO.Path]::PathSeparator + (Join-Path $hssfRoot 'lib/*')
+$OutputEncoding = [Text.UTF8Encoding]::new($false)
+[Console]::OutputEncoding = $OutputEncoding
+Get-Content -LiteralPath 'hssf-request.json' -Raw -Encoding UTF8 |
+    & $javaExe '-Xmx512m' '-Djava.awt.headless=true' '-Dfile.encoding=UTF-8' '-cp' $classPath 'HssfBridge'
+if ($LASTEXITCODE -ne 0) { throw 'HSSF operation failed; inspect the JSON error and preserve the files.' }
+```
+
+Start with `{"action":"inspect","path":"C:/work/source.xls"}` for workbook
+structure; add `sheet` and an A1 `range` together to read cells. For an edit, use
+`{"action":"write","path":"C:/work/source.xls","output":"C:/work/candidate.xls","changes":[{"sheet":"Sheet1","cell":"B2","type":"number","value":123}]}`.
+`output` must be a fresh path in this task's temporary subdirectory. The bridge
+preserves formatting and other cells, recalculates, saves and reopens its output.
+Read its `recalculation` and `diagnostics` as well as `save` and `readback`.
+Then start a separate process with
+`{"action":"verify","path":"C:/work/candidate.xls","changes":[{"sheet":"Sheet1","cell":"B2","type":"number","value":123}]}`
+and inspect the requested cells again. Deliver a new `.xls` file outside the
+temporary subdirectory and verify that final path before cleaning tracked files.
+
+Use string, number, boolean, date, blank or formula changes. Formula omits its
+leading `=`; blank omits `value`; date requires an existing date format. Limit
+reads and writes to 10000 cells per request and each HSSF invocation to 45 seconds.
+Preserve workbook/sheet protection, merged-cell anchor constraints, array formulas
+and complex-object diagnostics; a diagnostic can permit reading while blocking
+edits. On an unknown timeout, inspect existing outputs before retrying a write.
+
+### Files with an existing processing record
+
+When a separate workflow has already returned a `processing_id`, use its current
+`working_path`, `original_working_path`, `working_sha256`, actual `format` and
+`engine`. Require `prepare: passed`; a failed or incomplete record stays with the
+separate workflow. Never repeat preparation or make an extra editing copy of a
+registered working file. Call `operation.describe` for exact fields of the
+following `AionOperation` calls; the host supplies identity and the frozen task
+directory.
+
+Choose the engine from the returned actual format, rather than the input suffix.
+An `.xls` name can contain XLSX. Report a mismatch and use the returned engine
+path; do not rename a registered file yourself. `original_working_path` is a
+preserved copy, not a second editing target.
 
 **Actual XLS (`engine: hssf`)**
 
@@ -100,10 +136,12 @@ scratch use OfficeCLI's create workflow below.
 
 If recalculation failed, retain formulas and the working file, explain that caches
 may be incomplete, and ask the user whether this particular file is acceptable.
-Only after that choice may `file.finish` use `accept_uncalculated: true`.
+Only after that choice may a recorded file use `file.finish` with
+`accept_uncalculated: true`; a direct HSSF output needs the same choice before delivery.
 Invalid content or a readback mismatch is never waived by this flag.
-After a timeout or lost reply, query `file.inspect` with `state_only: true` first;
-do not replay writes or uploads. A verified final file with failed cleanup remains
+For an existing processing record, after a timeout or lost reply, query
+`file.inspect` with `state_only: true` first;
+do not replay writes. A verified final file with failed cleanup remains
 deliverable; repeating finish retries cleanup
 without creating another final file. Complex-object diagnostics may permit reading
 while blocking edits. `.doc` and `.ppt` editing is deferred; existing readers keep
