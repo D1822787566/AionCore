@@ -795,7 +795,7 @@ async fn row_to_mcp_server_config(
     }
 }
 
-async fn session_server_to_mcp_server_config(
+pub(crate) async fn session_server_to_mcp_server_config(
     server: &SessionMcpServer,
     user_id: &str,
     conversation_id: &str,

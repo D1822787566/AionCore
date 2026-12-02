@@ -35,6 +35,76 @@ fn create_body_with_extra(name: &str, extra: serde_json::Value) -> serde_json::V
     })
 }
 
+#[tokio::test]
+async fn ccs_capability_routes_enforce_auth_csrf_ownership_and_revision() {
+    let temp = tempfile::tempdir().unwrap();
+    let (mut app, services, _) = common::build_app_with_skill_paths(temp.path()).await;
+    let (token, csrf) = setup_and_login(&mut app, &services, "admin", "StrongP@ss1").await;
+    let (other, other_csrf) = setup_and_login(&mut app, &services, "bob", "StrongP@ss2").await;
+    let created = app
+        .clone()
+        .oneshot(json_with_token(
+            "POST",
+            "/api/conversations",
+            json!({"type":"aionrs","extra":{}}),
+            &token,
+            &csrf,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(created.status(), StatusCode::CREATED);
+    let id = body_json(created).await["data"]["id"].as_str().unwrap().to_owned();
+    let uri = format!("/api/conversations/{id}/capabilities");
+    let body = json!({"expected_revision":0,"skill_ids":[],"mcp_ids":[]});
+    assert_eq!(
+        app.clone().oneshot(get_request(&uri)).await.unwrap().status(),
+        StatusCode::UNAUTHORIZED
+    );
+    let mut no_csrf = json_with_token("PUT", &uri, body.clone(), &token, &csrf);
+    no_csrf.headers_mut().remove("x-csrf-token");
+    assert_eq!(
+        app.clone().oneshot(no_csrf).await.unwrap().status(),
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        app.clone()
+            .oneshot(get_with_token(&uri, &other))
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        app.clone()
+            .oneshot(json_with_token("PUT", &uri, body.clone(), &other, &other_csrf))
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::NOT_FOUND
+    );
+    let saved = app
+        .clone()
+        .oneshot(json_with_token("PUT", &uri, body.clone(), &token, &csrf))
+        .await
+        .unwrap();
+    assert_eq!(saved.status(), StatusCode::OK);
+    assert_eq!(body_json(saved).await["data"]["revision"], 1);
+    let read = body_json(app.clone().oneshot(get_with_token(&uri, &token)).await.unwrap()).await;
+    assert_eq!(read["data"]["supports_turn_selection"], true);
+    assert_eq!(read["data"]["revision"], 1);
+    let stale = app
+        .oneshot(json_with_token("PUT", &uri, body, &token, &csrf))
+        .await
+        .unwrap();
+    assert_eq!(stale.status(), StatusCode::CONFLICT);
+    assert!(
+        body_json(stale).await["error"]
+            .as_str()
+            .unwrap()
+            .contains("CAPABILITY_REVISION_CONFLICT")
+    );
+}
+
 // ── T1: Create ────────────────────────────────────────────────────────
 
 #[tokio::test]

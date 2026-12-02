@@ -16,6 +16,7 @@ mod chat_file;
 mod confirmation;
 mod connection_test;
 mod conversation;
+mod conversation_capabilities;
 mod conversation_tools;
 mod cron;
 mod custom_agent;
@@ -115,6 +116,10 @@ pub use conversation::{
     MessageResponse, MessageSearchItem, MessageSearchResponse, MessageStatusChangedPayload, PromptCapabilityView,
     SearchMessagesQuery, SendMessageRequest, SendMessageResponse, SessionRef, SwitchConversationWorkspaceRequest,
     UpdateConversationArtifactRequest, UpdateConversationRequest,
+};
+pub use conversation_capabilities::{
+    CapabilityKind, CapabilityMention, CapabilityReceipt, CapabilityToolCall, ConversationCapabilitiesResponse,
+    UpdateConversationCapabilitiesRequest,
 };
 pub use conversation_tools::{
     CONVERSATION_TOOLS_SCHEMA_VERSION, ConversationCliEnvelope, ConversationCliMeta, ConversationCreateAssistant,

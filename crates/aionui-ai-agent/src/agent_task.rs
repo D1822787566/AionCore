@@ -212,6 +212,20 @@ pub enum AgentInstance {
 }
 
 impl AgentInstance {
+    pub async fn send_with_capabilities(
+        &self,
+        data: SendMessageData,
+        scope: Option<Arc<crate::capability::session_selection::PreparedCapabilityScope>>,
+    ) -> Result<(), AgentSendError> {
+        match (self, scope) {
+            (Self::Aionrs(agent), scope) => agent.send_with_capabilities(data, scope).await,
+            (_, None) => self.send_message(data).await,
+            (_, Some(_)) => Err(AgentSendError::from_agent_error(AgentError::bad_request(
+                "CAPABILITY_UNSUPPORTED: this backend has no verified turn-scoped capability update",
+            ))),
+        }
+    }
+
     /// Common `IAgentTask` view, regardless of variant.
     pub fn as_task(&self) -> &dyn IAgentTask {
         match self {

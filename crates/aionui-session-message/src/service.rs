@@ -354,6 +354,7 @@ impl SessionMessageService {
         content: String,
     ) -> Result<SendMessageResponse, DeliverAttemptError> {
         let request = SendMessageRequest {
+            capability_mentions: Vec::new(),
             content,
             files: Vec::new(),
             // The delivered body is already fully composed; `@@` resolution is

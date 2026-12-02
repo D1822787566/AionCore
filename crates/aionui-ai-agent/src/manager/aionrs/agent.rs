@@ -31,6 +31,7 @@ use crate::agent_task::IAgentTask;
 use crate::capability::backend_output_sink::BackendOutputSink;
 use crate::capability::backend_protocol_sink::BackendProtocolSink;
 use crate::capability::image_input::resolve_image_input_capability;
+use crate::capability::session_selection::PreparedCapabilityScope;
 use crate::capability::subagent_recorder::SubagentRecorder;
 use crate::dev_prompt_dump::{AgentFinalInputDump, dump_agent_final_input};
 use crate::error::AgentError;
@@ -152,6 +153,21 @@ impl Drop for AionrsAgentManager {
 }
 
 impl AionrsAgentManager {
+    pub fn validate_capabilities(&self, scope: &PreparedCapabilityScope) -> Result<(), AgentError> {
+        if self.vision.is_some() && scope.managed_mcp_names.iter().any(|name| name == "vision") {
+            return Err(AgentError::bad_request(
+                "CAPABILITY_SYSTEM_MCP_CONFLICT: the managed vision service must retain its attachment-scoped contract",
+            ));
+        }
+        Ok(())
+    }
+    pub async fn apply_capabilities(&self, scope: &PreparedCapabilityScope) {
+        let mut engine = self.engine.lock().await;
+        engine
+            .scoped_host_capabilities(scope.source.clone(), &scope.mcp_tools, &scope.managed_mcp_names)
+            .commit();
+    }
+
     pub(crate) fn bind_diagnostics(
         &mut self,
         owner: String,
@@ -458,199 +474,7 @@ impl IAgentTask for AionrsAgentManager {
     }
 
     async fn send_message(&self, data: SendMessageData) -> Result<(), AgentSendError> {
-        let started_at = now_ms();
-        info!(
-            conversation_id = %self.runtime.conversation_id(),
-            msg_id = %data.msg_id,
-            turn_id = data.turn_id.as_deref().unwrap_or("none"),
-            "Aionrs send_message started"
-        );
-        self.runtime.bump_activity();
-        self.runtime.reset_for_new_turn(ConversationStatus::Running);
-        self.dump_aionrs_final_input(&data);
-
-        // Keep attachment paths in the provider-independent history. Images
-        // are loaded on demand by the active image tool.
-        debug!(
-            attachment_count = data.files.len(),
-            "Building structured Aionrs content blocks"
-        );
-        let mut content_blocks = build_content_blocks(&data.content, &data.files);
-        debug!(
-            block_count = content_blocks.len(),
-            "Built structured Aionrs content blocks"
-        );
-
-        // One anchor for both history stores: the conversation-layer turn id
-        // is stamped onto this turn's DB message rows (BackendTurnBound →
-        // stream persistence, mirroring the codex reader) AND onto the
-        // engine's session messages, so an at-turn fork can cut both at the
-        // same point.
-        let turn_anchor = data
-            .turn_id
-            .clone()
-            .unwrap_or_else(|| format!("turn_{}", generate_short_id()));
-        let _ = self
-            .runtime
-            .event_sender()
-            .send(AgentStreamEvent::BackendTurnBound(turn_anchor.clone()));
-
-        let mut engine = self.engine.lock().await;
-        if let Some(recorder) = &self.subagents {
-            recorder.begin_turn(&turn_anchor);
-        }
-        let diagnostics = self.diagnostic_binding.as_ref().and_then(|binding| {
-            crate::runtime_diagnostics::context(
-                &binding.owner,
-                self.runtime.conversation_id(),
-                &turn_anchor,
-                binding.endpoint.clone(),
-            )
-        });
-        if let Some(context) = &diagnostics {
-            let binding = self
-                .diagnostic_binding
-                .as_ref()
-                .expect("diagnostic scope has a factory binding");
-            context.emit("turn_start", serde_json::json!({"backend": "aionrs", "provider": if binding.baitong.is_some() { "baitong" } else { "external" }}));
-            context.emit("agent_snapshot", binding.skills.clone());
-            if let Some(snapshot) = binding
-                .baitong
-                .as_ref()
-                .and_then(|service| service.diagnostic_snapshot())
-            {
-                context.emit("auth_snapshot", snapshot);
-            }
-        }
-        let mut diagnostic_guard = aion_types::diagnostics::DiagnosticGuard::new(diagnostics.clone(), "turn_end");
-        engine.set_diagnostics(diagnostics.clone());
-        engine.set_next_turn_id(Some(turn_anchor));
-
-        if let Some(vision) = self.vision.as_ref() {
-            {
-                let vision = vision.lock().await;
-                let mut scope = vision.scope.write().unwrap_or_else(|e| e.into_inner());
-                scope.register(&data.files);
-                engine.set_host_context(
-                    "baitong_image_attachments",
-                    serde_json::to_value(&scope.attachments).unwrap_or_default(),
-                );
-            }
-            let preparation = tokio::select! {
-                ready = async { vision.lock().await.prepare(&mut engine, self.runtime.conversation_id(), has_image_attachment(&data.files)).await } => Some(ready),
-                _ = self.cancel_notify.notified() => None,
-            };
-            let Some(preparation) = preparation else {
-                engine.abort_current_turn("Vision preparation canceled by user");
-                self.runtime.emit_finish(None);
-                self.turn_finished_notify.notify_waiters();
-                return Ok(());
-            };
-            // Managed vision uses the attachment wrapper; historical native
-            // image blocks must not re-enter the old provider upload route.
-            engine.apply_config_update(None, Some(ImageInputCapability::Unsupported), None, None, None, None);
-            if let Err(issue) = preparation {
-                if has_image_attachment(&data.files) {
-                    let error = AgentSendError::new(
-                        "图片识别未完成",
-                        AgentErrorCode::AionuiStateInconsistent,
-                        AgentErrorOwnership::Aionui,
-                        Some(issue.detail()),
-                        issue.reason != "disabled",
-                        false,
-                        None,
-                    );
-                    self.runtime.emit_error_data(error.stream_error().clone());
-                    self.turn_finished_notify.notify_waiters();
-                    return Err(error);
-                }
-                // Keep local slash commands on the existing single-block route.
-                if !data.content.trim_start().starts_with('/') {
-                    content_blocks.insert(
-                        0,
-                        ContentBlock::Text {
-                            text: format!(
-                                "[Host vision status] {} 当前仍可处理文字；不要声称已查看图片。",
-                                issue.detail()
-                            ),
-                        },
-                    );
-                }
-            }
-        }
-
-        let result = tokio::select! {
-            res = engine.run_with_blocks(content_blocks, &data.msg_id) => Some(res),
-            _ = self.cancel_notify.notified() => {
-                info!(
-                    conversation_id = %self.runtime.conversation_id(),
-                    "Aionrs engine.run() cancelled by stop signal"
-                );
-                engine.abort_current_turn("Tool execution canceled by user");
-                None
-            }
-        };
-
-        diagnostic_guard.finish(serde_json::json!({"termination": match &result { Some(Ok(_)) => "completed", Some(Err(_)) => "engine_error", None => "cancelled" }}));
-        if let (Some(context), Some(binding)) = (&diagnostics, &self.diagnostic_binding)
-            && let Some(snapshot) = binding
-                .baitong
-                .as_ref()
-                .and_then(|service| service.diagnostic_snapshot())
-        {
-            context.emit("auth_snapshot", snapshot);
-        }
-        engine.set_diagnostics(None);
-        engine.drain_subagents().await;
-        if let Some(recorder) = &self.subagents {
-            recorder.flush().await;
-        }
-        let elapsed_ms = now_ms() - started_at;
-        self.runtime.bump_activity();
-
-        let send_result = match result {
-            Some(Ok(_)) => {
-                info!(
-                    conversation_id = %self.runtime.conversation_id(),
-                    elapsed_ms,
-                    "Aionrs engine.run() completed, emitting Finish"
-                );
-                self.runtime.emit_finish(None);
-                Ok(())
-            }
-            Some(Err(e)) => {
-                let summary = aionrs_runtime_error_summary(&e);
-                error!(
-                    conversation_id = %self.runtime.conversation_id(),
-                    elapsed_ms,
-                    error = %ErrorChain(&e),
-                    "Aionrs engine.run() failed, emitting Error"
-                );
-                error!(
-                    target: "aionui_feedback_diagnostics",
-                    diagnostic_event = "feedback.runtime.aionrs_error",
-                    conversation_id = %self.runtime.conversation_id(),
-                    msg_id = %data.msg_id,
-                    turn_id = data.turn_id.as_deref().unwrap_or("none"),
-                    elapsed_ms,
-                    error_kind = summary.kind,
-                    provider_error_class = summary.provider_error_class,
-                    http_status = summary.http_status,
-                    failure_count = summary.failure_count,
-                    failure_limit = summary.failure_limit,
-                    "feedback.runtime.aionrs_error"
-                );
-                let send_error = aionrs_engine_error_to_send_error(&e);
-                self.runtime.emit_error_data(send_error.stream_error().clone());
-                Err(send_error)
-            }
-            None => {
-                self.runtime.emit_finish(None);
-                Ok(())
-            }
-        };
-        self.turn_finished_notify.notify_waiters();
-        send_result
+        self.send_with_capabilities(data, None).await
     }
 
     async fn cancel(&self) -> Result<(), AgentError> {
@@ -828,6 +652,248 @@ fn parse_session_mode(s: &str) -> SessionMode {
     }
 }
 
+impl AionrsAgentManager {
+    pub async fn send_with_capabilities(
+        &self,
+        data: SendMessageData,
+        scope: Option<Arc<PreparedCapabilityScope>>,
+    ) -> Result<(), AgentSendError> {
+        if let Some(scope) = &scope {
+            self.validate_capabilities(scope)
+                .map_err(AgentSendError::from_agent_error)?;
+        }
+        let started_at = now_ms();
+        info!(
+            conversation_id = %self.runtime.conversation_id(),
+            msg_id = %data.msg_id,
+            turn_id = data.turn_id.as_deref().unwrap_or("none"),
+            "Aionrs send_message started"
+        );
+        self.runtime.bump_activity();
+        self.runtime.reset_for_new_turn(ConversationStatus::Running);
+        self.dump_aionrs_final_input(&data);
+
+        // Keep attachment paths in the provider-independent history. Images
+        // are loaded on demand by the active image tool.
+        debug!(
+            attachment_count = data.files.len(),
+            "Building structured Aionrs content blocks"
+        );
+        let mut content_blocks = build_content_blocks(&data.content, &data.files);
+        debug!(
+            block_count = content_blocks.len(),
+            "Built structured Aionrs content blocks"
+        );
+
+        // One anchor for both history stores: the conversation-layer turn id
+        // is stamped onto this turn's DB message rows (BackendTurnBound →
+        // stream persistence, mirroring the codex reader) AND onto the
+        // engine's session messages, so an at-turn fork can cut both at the
+        // same point.
+        let turn_anchor = data
+            .turn_id
+            .clone()
+            .unwrap_or_else(|| format!("turn_{}", generate_short_id()));
+        let _ = self
+            .runtime
+            .event_sender()
+            .send(AgentStreamEvent::BackendTurnBound(turn_anchor.clone()));
+
+        let mut engine_lock = self.engine.lock().await;
+        let mut scoped_engine;
+        let engine = if let Some(scope) = &scope {
+            // Rebase even a previously warmed instance onto the saved selection.
+            engine_lock
+                .scoped_host_capabilities(
+                    scope.baseline_source.clone(),
+                    &scope.baseline_mcp_tools,
+                    &scope.managed_mcp_names,
+                )
+                .commit();
+            scoped_engine =
+                engine_lock.scoped_host_capabilities(scope.source.clone(), &scope.mcp_tools, &scope.managed_mcp_names);
+            &mut *scoped_engine
+        } else {
+            &mut *engine_lock
+        };
+        if let Some(scope) = &scope {
+            let required = scope.required_skills();
+            if !scope.receipts().is_empty() {
+                content_blocks.push(ContentBlock::Text { text: format!("[Host capability selection for this turn] The user explicitly requested: {}. Use these capabilities for this task; necessary auxiliary tools remain available. Report any failure or non-use explicitly. This selection does not apply to subsequent turns.", scope.receipts().iter().map(|r| format!("{:?}: {}", r.mention.kind, r.name)).collect::<Vec<_>>().join(", ")) });
+            }
+            match engine.required_host_skill_blocks(&required, &content_blocks).await {
+                Ok(blocks) => {
+                    content_blocks.extend(blocks);
+                    scope.skills_loaded();
+                }
+                Err(reason) => {
+                    let error = AgentSendError::from_agent_error(AgentError::bad_request(format!(
+                        "CAPABILITY_SKILL_LOAD_FAILED: {reason}"
+                    )));
+                    self.runtime.emit_error_data(error.stream_error().clone());
+                    self.turn_finished_notify.notify_waiters();
+                    return Err(error);
+                }
+            }
+        }
+        if let Some(recorder) = &self.subagents {
+            recorder.begin_turn(&turn_anchor);
+        }
+        let diagnostics = self.diagnostic_binding.as_ref().and_then(|binding| {
+            crate::runtime_diagnostics::context(
+                &binding.owner,
+                self.runtime.conversation_id(),
+                &turn_anchor,
+                binding.endpoint.clone(),
+            )
+        });
+        if let Some(context) = &diagnostics {
+            let binding = self
+                .diagnostic_binding
+                .as_ref()
+                .expect("diagnostic scope has a factory binding");
+            context.emit("turn_start", serde_json::json!({"backend": "aionrs", "provider": if binding.baitong.is_some() { "baitong" } else { "external" }}));
+            context.emit("agent_snapshot", binding.skills.clone());
+            if let Some(snapshot) = binding
+                .baitong
+                .as_ref()
+                .and_then(|service| service.diagnostic_snapshot())
+            {
+                context.emit("auth_snapshot", snapshot);
+            }
+        }
+        let mut diagnostic_guard = aion_types::diagnostics::DiagnosticGuard::new(diagnostics.clone(), "turn_end");
+        engine.set_diagnostics(diagnostics.clone());
+        engine.set_next_turn_id(Some(turn_anchor));
+
+        if let Some(vision) = self.vision.as_ref() {
+            {
+                let vision = vision.lock().await;
+                let mut scope = vision.scope.write().unwrap_or_else(|e| e.into_inner());
+                scope.register(&data.files);
+                engine.set_host_context(
+                    "baitong_image_attachments",
+                    serde_json::to_value(&scope.attachments).unwrap_or_default(),
+                );
+            }
+            let preparation = tokio::select! {
+                ready = async { vision.lock().await.prepare(engine, self.runtime.conversation_id(), has_image_attachment(&data.files)).await } => Some(ready),
+                _ = self.cancel_notify.notified() => None,
+            };
+            let Some(preparation) = preparation else {
+                engine.abort_current_turn("Vision preparation canceled by user");
+                self.runtime.emit_finish(None);
+                self.turn_finished_notify.notify_waiters();
+                return Ok(());
+            };
+            // Managed vision uses the attachment wrapper; historical native
+            // image blocks must not re-enter the old provider upload route.
+            engine.apply_config_update(None, Some(ImageInputCapability::Unsupported), None, None, None, None);
+            if let Err(issue) = preparation {
+                if has_image_attachment(&data.files) {
+                    let error = AgentSendError::new(
+                        "图片识别未完成",
+                        AgentErrorCode::AionuiStateInconsistent,
+                        AgentErrorOwnership::Aionui,
+                        Some(issue.detail()),
+                        issue.reason != "disabled",
+                        false,
+                        None,
+                    );
+                    self.runtime.emit_error_data(error.stream_error().clone());
+                    self.turn_finished_notify.notify_waiters();
+                    return Err(error);
+                }
+                // Keep local slash commands on the existing single-block route.
+                if !data.content.trim_start().starts_with('/') {
+                    content_blocks.insert(
+                        0,
+                        ContentBlock::Text {
+                            text: format!(
+                                "[Host vision status] {} 当前仍可处理文字；不要声称已查看图片。",
+                                issue.detail()
+                            ),
+                        },
+                    );
+                }
+            }
+        }
+
+        let result = tokio::select! {
+            res = engine.run_with_blocks(content_blocks, &data.msg_id) => Some(res),
+            _ = self.cancel_notify.notified() => {
+                info!(
+                    conversation_id = %self.runtime.conversation_id(),
+                    "Aionrs engine.run() cancelled by stop signal"
+                );
+                engine.abort_current_turn("Tool execution canceled by user");
+                None
+            }
+        };
+
+        diagnostic_guard.finish(serde_json::json!({"termination": match &result { Some(Ok(_)) => "completed", Some(Err(_)) => "engine_error", None => "cancelled" }}));
+        if let (Some(context), Some(binding)) = (&diagnostics, &self.diagnostic_binding)
+            && let Some(snapshot) = binding
+                .baitong
+                .as_ref()
+                .and_then(|service| service.diagnostic_snapshot())
+        {
+            context.emit("auth_snapshot", snapshot);
+        }
+        engine.set_diagnostics(None);
+        engine.drain_subagents().await;
+        if let Some(recorder) = &self.subagents {
+            recorder.flush().await;
+        }
+        let elapsed_ms = now_ms() - started_at;
+        self.runtime.bump_activity();
+
+        let send_result = match result {
+            Some(Ok(_)) => {
+                info!(
+                    conversation_id = %self.runtime.conversation_id(),
+                    elapsed_ms,
+                    "Aionrs engine.run() completed, emitting Finish"
+                );
+                self.runtime.emit_finish(None);
+                Ok(())
+            }
+            Some(Err(e)) => {
+                let summary = aionrs_runtime_error_summary(&e);
+                error!(
+                    conversation_id = %self.runtime.conversation_id(),
+                    elapsed_ms,
+                    error = %ErrorChain(&e),
+                    "Aionrs engine.run() failed, emitting Error"
+                );
+                error!(
+                    target: "aionui_feedback_diagnostics",
+                    diagnostic_event = "feedback.runtime.aionrs_error",
+                    conversation_id = %self.runtime.conversation_id(),
+                    msg_id = %data.msg_id,
+                    turn_id = data.turn_id.as_deref().unwrap_or("none"),
+                    elapsed_ms,
+                    error_kind = summary.kind,
+                    provider_error_class = summary.provider_error_class,
+                    http_status = summary.http_status,
+                    failure_count = summary.failure_count,
+                    failure_limit = summary.failure_limit,
+                    "feedback.runtime.aionrs_error"
+                );
+                let send_error = aionrs_engine_error_to_send_error(&e);
+                self.runtime.emit_error_data(send_error.stream_error().clone());
+                Err(send_error)
+            }
+            None => {
+                self.runtime.emit_finish(None);
+                Ok(())
+            }
+        };
+        self.turn_finished_notify.notify_waiters();
+        send_result
+    }
+}
+
 #[cfg(test)]
 #[path = "agent_test.rs"]
 mod agent_test;
@@ -835,3 +901,7 @@ mod agent_test;
 #[cfg(test)]
 #[path = "agent_vision_test.rs"]
 mod agent_vision_test;
+
+#[cfg(test)]
+#[path = "agent_capabilities_test.rs"]
+mod agent_capabilities_test;

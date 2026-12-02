@@ -6056,6 +6056,7 @@ async fn send_message_persists_openclaw_gateway_unreachable_tip_when_turn_build_
             "user_1",
             &conv.id,
             SendMessageRequest {
+                capability_mentions: Vec::new(),
                 content: "hello".into(),
                 hidden: false,
                 files: vec![],

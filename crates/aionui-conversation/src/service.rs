@@ -1,3 +1,5 @@
+#[path = "service_capabilities.rs"]
+mod capabilities;
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
@@ -4090,6 +4092,14 @@ impl ConversationService {
             .resolve_message_attachments(user_id, &content_with_sessions, &req.files)
             .await?;
 
+        if (!req.capability_mentions.is_empty() || !req.inject_skills.is_empty())
+            && self.runtime_state.is_claimed(conversation_id)
+        {
+            return Err(ConversationError::Busy {
+                reason: "CAPABILITY_BUSY: save this message to Draft box until the active turn finishes".into(),
+            });
+        }
+
         // ── Mid-turn delivery (B5, spec §4.3) ────────────────────────────
         // An ACTIVE turn + a backend that supports mid-turn delivery → the
         // message rides the CURRENT turn: no claim, no new turn id, HTTP 200
@@ -4164,6 +4174,20 @@ impl ConversationService {
                 id: conversation_id.to_owned(),
             })?;
 
+        let capability_scope = self
+            .prepare_message_capabilities(
+                user_id,
+                &row,
+                &req.content,
+                &req.capability_mentions,
+                &req.inject_skills,
+            )
+            .await?;
+        let capability_receipts = capability_scope
+            .as_ref()
+            .map(|scope| scope.receipts())
+            .unwrap_or_default();
+
         // Store user message. `msg_id` is server-generated so the WebSocket
         // stream, DB row, and client-side message index all agree on the same
         // key. We reuse the same value for `id` (primary key) and `msg_id`
@@ -4177,7 +4201,7 @@ impl ConversationService {
             conversation_id: conversation_id.to_owned(),
             msg_id: Some(user_msg_id.clone()),
             r#type: "text".into(),
-            content: serde_json::json!({ "content": resolved.content }).to_string(),
+            content: serde_json::json!({ "content": resolved.content, "capability_mentions": capability_receipts, "capability_revision": revision_for_message(&row.extra), "turn_id": turn_id }).to_string(),
             position: Some("right".into()),
             status: Some("finish".into()),
             hidden: req.hidden,
@@ -4212,6 +4236,7 @@ impl ConversationService {
                     "conversation_id": conversation_id,
                     "msg_id": &user_msg_id,
                     "content": &resolved.content,
+                    "capability_mentions": &capability_receipts,
                     "position": "right",
                     "status": "finish",
                     "hidden": req.hidden,
@@ -4229,6 +4254,10 @@ impl ConversationService {
                     error = %ErrorChain(&err),
                     "Failed to build task options for message send"
                 );
+                if let Some(scope) = &capability_scope {
+                    self.persist_capability_receipts(user_id, conversation_id, &user_msg_id, scope.receipts(), true)
+                        .await;
+                }
                 let top_level_code = err.error_code();
                 let send_error = AgentSendError::from_agent_error(err.to_agent_error());
                 self.persist_and_broadcast_send_failure_tip(
@@ -4246,6 +4275,7 @@ impl ConversationService {
                 return Ok(self.send_message_response(conversation_id, user_msg_id, turn_id).await);
             }
         };
+        build_opts.capability_scope = capability_scope;
         self.apply_conversation_runtime_context(&mut build_opts, user_id, conversation_id);
         self.ensure_session_skill_view(&build_opts.context).await;
         let stored_workspace = build_opts.context.workspace.stored_path.clone();
@@ -4253,6 +4283,7 @@ impl ConversationService {
         let user_msg_id_ret = user_msg_id.clone();
         ConversationTurnOrchestrator::new(self.clone(), Arc::clone(task_manager)).spawn_user_turn(TurnStartInput {
             user_id: user_id.to_owned(),
+            capability_message_id: Some(user_msg_id.clone()),
             conversation: row,
             content: resolved.content,
             files: resolved.files,
@@ -4381,6 +4412,7 @@ impl ConversationService {
         let conversation_id = request.conversation_id.clone();
         let result = ConversationTurnOrchestrator::new(self.clone(), self.task_manager.clone())
             .run_user_turn(TurnStartInput {
+                capability_message_id: None,
                 user_id: request.user_id,
                 conversation: row,
                 content: request.content,
@@ -6614,3 +6646,10 @@ mod tests {
 
 #[path = "service_workspace.rs"]
 mod workspace_switch;
+
+fn revision_for_message(extra: &str) -> u64 {
+    serde_json::from_str::<serde_json::Value>(extra)
+        .ok()
+        .and_then(|v| v.get("capability_revision").and_then(serde_json::Value::as_u64))
+        .unwrap_or(0)
+}

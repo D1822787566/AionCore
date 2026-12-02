@@ -119,6 +119,10 @@ pub fn conversation_routes(state: ConversationRouterState) -> Router {
     Router::new()
         .route("/api/conversations", post(create).get(list))
         .route("/api/conversations/{id}", get(get_one).patch(update).delete(delete_one))
+        .route(
+            "/api/conversations/{id}/capabilities",
+            get(get_capabilities).put(put_capabilities),
+        )
         .route("/api/conversations/{id}/reset", post(reset))
         .route("/api/conversations/{id}/project-directory", post(switch_workspace))
         .route("/api/conversations/{id}/fork", post(fork))
@@ -727,4 +731,25 @@ mod route_shape_tests {
             );
         let _ = router.into_make_service();
     }
+}
+
+async fn get_capabilities(
+    State(state): State<ConversationRouterState>,
+    Extension(user): Extension<CurrentUser>,
+    Path(id): Path<String>,
+) -> Result<Json<ApiResponse<aionui_api_types::ConversationCapabilitiesResponse>>, ApiError> {
+    Ok(Json(ApiResponse::ok(
+        state.service.get_capabilities(&user.id, &id).await?,
+    )))
+}
+async fn put_capabilities(
+    State(state): State<ConversationRouterState>,
+    Extension(user): Extension<CurrentUser>,
+    Path(id): Path<String>,
+    body: Result<Json<aionui_api_types::UpdateConversationCapabilitiesRequest>, JsonRejection>,
+) -> Result<Json<ApiResponse<aionui_api_types::ConversationCapabilitiesResponse>>, ApiError> {
+    let Json(req) = body.map_err(ApiError::from)?;
+    Ok(Json(ApiResponse::ok(
+        state.service.update_capabilities(&user.id, &id, req).await?,
+    )))
 }

@@ -29,6 +29,7 @@ fn acp_backend_from_build_options(options: &BuildTaskOptions) -> Option<&str> {
 }
 
 pub(crate) struct TurnStartInput {
+    pub capability_message_id: Option<String>,
     pub user_id: String,
     pub conversation: ConversationRow,
     /// User message content, already resolved to the inlined `[[AION_FILES]]`
@@ -105,6 +106,7 @@ impl ConversationTurnOrchestrator {
             "Agent task build started"
         );
 
+        let capability_scope = input.build_options.capability_scope.clone();
         let agent = match self
             .service
             .build_turn_runtime(&input.conv_id, input.build_options, &self.task_manager)
@@ -373,8 +375,9 @@ impl ConversationTurnOrchestrator {
             let feedback_agent_id = availability_agent_id.clone();
             let (send_error_tx, send_error_rx) = oneshot::channel();
 
+            let capability_scope = capability_scope.clone();
             tokio::spawn(async move {
-                if let Err(e) = send_agent.send_message(current_send).await {
+                if let Err(e) = send_agent.send_with_capabilities(current_send, capability_scope).await {
                     let failure_message = send_error_display_message(&e);
                     record_agent_session_failure(
                         &feedback_service,
@@ -641,6 +644,11 @@ impl ConversationTurnOrchestrator {
             .await;
         }
 
+        if let (Some(scope), Some(message_id)) = (&input.build_options.capability_scope, &input.capability_message_id) {
+            self.service
+                .persist_capability_receipts(&input.user_id, &conv_id, message_id, scope.receipts(), final_failed)
+                .await;
+        }
         let was_deleting = turn_claim.release_for_turn(&turn_id);
         self.service
             .complete_released_turn(&input.user_id, &conv_id, &turn_id, was_deleting)

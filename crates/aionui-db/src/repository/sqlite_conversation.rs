@@ -341,6 +341,38 @@ impl IConversationRepository for SqliteConversationRepository {
         Ok(())
     }
 
+    async fn save_capability_selection(
+        &self,
+        user_id: &str,
+        id: &str,
+        expected_extra: &str,
+        extra: &str,
+        skill_ids: &str,
+        mcp_ids: &str,
+    ) -> Result<(), DbError> {
+        let mut tx = self.pool.begin().await?;
+        let result = sqlx::query(
+            "UPDATE conversations SET extra = ?, updated_at = ? WHERE id = ? AND user_id = ? AND extra = ?",
+        )
+        .bind(extra)
+        .bind(aionui_common::now_ms())
+        .bind(id)
+        .bind(user_id)
+        .bind(expected_extra)
+        .execute(&mut *tx)
+        .await?;
+        if result.rows_affected() != 1 {
+            return Err(DbError::Conflict(
+                "CAPABILITY_REVISION_CONFLICT: reload the conversation selection".into(),
+            ));
+        }
+        sqlx::query("UPDATE conversation_assistant_snapshots SET resolved_skill_ids = ?, resolved_mcp_ids = ?, updated_at = ? WHERE conversation_id = ?")
+            .bind(skill_ids).bind(mcp_ids).bind(aionui_common::now_ms()).bind(id)
+            .execute(&mut *tx).await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
     async fn update(&self, user_id: &str, id: &str, updates: &ConversationRowUpdate) -> Result<(), DbError> {
         // Build dynamic SET clause
         let mut set_parts: Vec<String> = Vec::new();

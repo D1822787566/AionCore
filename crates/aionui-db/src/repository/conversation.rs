@@ -30,6 +30,19 @@ pub trait IConversationRepository: Send + Sync {
     /// Partially updates a conversation. Returns `DbError::NotFound` if ID is missing for the user.
     async fn update(&self, user_id: &str, id: &str, updates: &ConversationRowUpdate) -> Result<(), DbError>;
 
+    /// Compare-and-swap the capability snapshot and assistant selection in one transaction.
+    async fn save_capability_selection(
+        &self,
+        _user_id: &str,
+        _id: &str,
+        _expected_extra: &str,
+        _extra: &str,
+        _skill_ids: &str,
+        _mcp_ids: &str,
+    ) -> Result<(), DbError> {
+        Err(DbError::Init("Atomic capability selection is not implemented".into()))
+    }
+
     /// Deletes a conversation (messages cascade via FK).
     /// Returns `DbError::NotFound` if ID is missing for the user.
     async fn delete(&self, user_id: &str, id: &str) -> Result<(), DbError>;

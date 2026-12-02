@@ -183,6 +183,8 @@ pub struct SessionRef {
 pub struct SendMessageRequest {
     pub content: String,
     #[serde(default)]
+    pub capability_mentions: Vec<crate::CapabilityMention>,
+    #[serde(default)]
     pub files: Vec<ChatFileRef>,
     /// Conversations the user referenced with `@@`. Resolved at the send
     /// boundary into the `[[AION_SESSIONS]]` block appended to `content`.
@@ -1069,7 +1071,21 @@ mod tests {
         assert_eq!(req.content, "Hi");
         assert!(req.files.is_empty());
         assert!(req.inject_skills.is_empty());
+        assert!(req.capability_mentions.is_empty());
         assert!(!req.hidden);
+    }
+
+    #[test]
+    fn deserialize_ccs_references_and_reject_unknown_kinds() {
+        let request: SendMessageRequest = serde_json::from_value(json!({"content":"🙂 [Skill · report ×]","capability_mentions":[{"kind":"skill","key":"report","start":3,"end":21}]})).unwrap();
+        assert_eq!(request.capability_mentions[0].start, 3);
+        assert_eq!(request.capability_mentions[0].key, "report");
+        assert!(
+            serde_json::from_value::<SendMessageRequest>(
+                json!({"content":"x","capability_mentions":[{"kind":"command","key":"report","start":0,"end":1}]})
+            )
+            .is_err()
+        );
     }
 
     #[test]

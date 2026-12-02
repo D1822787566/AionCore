@@ -40,6 +40,7 @@ pub struct PromptMediaCaps {
 pub struct BuildTaskOptions {
     pub context: AgentSessionContext,
     pub runtime_capabilities: RuntimeCapabilities,
+    pub capability_scope: Option<Arc<crate::capability::session_selection::PreparedCapabilityScope>>,
 }
 
 impl BuildTaskOptions {
@@ -47,6 +48,7 @@ impl BuildTaskOptions {
         Self {
             context,
             runtime_capabilities: RuntimeCapabilities::default(),
+            capability_scope: None,
         }
     }
 
