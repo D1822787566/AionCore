@@ -190,7 +190,6 @@ pub(crate) struct FileArgs {
 
 #[derive(Subcommand, Debug, Clone)]
 pub(crate) enum FileCommand {
-    Prepare,
     Inspect,
     Finish,
     Xls {

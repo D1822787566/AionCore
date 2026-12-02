@@ -3,14 +3,13 @@ use std::io::{self, Read, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use aionui_office::{FileProcessingContext, execute_file_operation, resolve_hssf_home, resolve_prepare_home};
+use aionui_office::{FileProcessingContext, execute_file_operation, resolve_hssf_home};
 use serde_json::{Value, json};
 
 use crate::cli::{FileArgs, FileCommand, FileXlsCommand};
 
 pub(crate) async fn run_file(args: FileArgs) -> ExitCode {
     let operation = match args.command {
-        FileCommand::Prepare => "file.prepare",
         FileCommand::Inspect => "file.inspect",
         FileCommand::Finish => "file.finish",
         FileCommand::Xls {
@@ -87,7 +86,6 @@ async fn run(operation: &str) -> Value {
         conversation_id: vars[1].clone(),
         task_directory: PathBuf::from(&vars[2]),
         hssf_home: resolve_hssf_home(),
-        prepare_home: resolve_prepare_home(),
     };
     match execute_file_operation(&context, operation, input).await {
         Ok(data) => {

@@ -166,10 +166,6 @@ pub fn resolve_hssf_home() -> Option<PathBuf> {
     std::env::var_os("AIONUI_HSSF_HOME").map(PathBuf::from)
 }
 
-pub fn resolve_prepare_home() -> Option<PathBuf> {
-    std::env::var_os("AIONUI_FILE_PREPARE_HOME").map(PathBuf::from)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -9,7 +9,6 @@ pub struct FileProcessingContext {
     pub conversation_id: String,
     pub task_directory: PathBuf,
     pub hssf_home: Option<PathBuf>,
-    pub prepare_home: Option<PathBuf>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -19,12 +18,6 @@ pub struct FileProcessingError {
     pub message: String,
     pub execution: &'static str,
     pub data: Box<Value>,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(super) struct PrepareInput {
-    pub source_path: PathBuf,
 }
 
 #[derive(Deserialize)]

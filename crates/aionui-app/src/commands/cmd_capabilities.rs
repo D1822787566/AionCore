@@ -158,9 +158,9 @@ fn data() -> Value {
             {
                 "name": "file",
                 "mode": "local-file-processing",
-                "description": "Prepare full working files, inspect or edit XLS, verify final delivery and clean recorded temporary files.",
+                "description": "Inspect or edit existing Office records, verify final delivery and clean recorded temporary files.",
                 "contract": "aion-operation-contract",
-                "invocation": "aioncore file <prepare|inspect|xls write|finish>",
+                "invocation": "aioncore file <inspect|xls write|finish>",
                 "runtime_required": ["AIONUI_USER_ID", "AIONUI_CONVERSATION_ID", "AIONUI_TASK_WORK_DIR"],
                 "safety": {
                     "can_write": true,

@@ -16,19 +16,14 @@ tokio.workspace = true
 reqwest.workspace = true
 which.workspace = true
 calamine.workspace = true
-sha1.workspace = true
 sha2.workspace = true
 uuid.workspace = true
-zip.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 dashmap.workspace = true
 tracing.workspace = true
 thiserror.workspace = true
 async-trait.workspace = true
-
-[target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem"] }
 
 [dev-dependencies]
 tempfile.workspace = true

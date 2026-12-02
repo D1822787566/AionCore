@@ -10,7 +10,7 @@ use uuid::Uuid;
 
 use super::file_processing_runtime::{close_officecli, failure, hssf, verify_officecli};
 use super::file_processing_types::{
-    FileProcessingContext, FileProcessingError, FinishInput, InspectInput, PrepareInput, ProcessingRecord, WriteInput,
+    FileProcessingContext, FileProcessingError, FinishInput, InspectInput, ProcessingRecord, WriteInput,
 };
 
 pub(super) const MAX_FILE_BYTES: u64 = 256 * 1024 * 1024;
@@ -28,7 +28,6 @@ pub async fn execute_file_operation(
         ));
     }
     match operation {
-        "file.prepare" => prepare(context, parse(input)?).await,
         "file.inspect" => inspect(context, parse(input)?).await,
         "file.xls.write" => write_xls(context, parse(input)?).await,
         "file.finish" => finish(context, parse(input)?).await,
@@ -231,10 +230,6 @@ async fn verify(
     } else {
         verify_officecli(path, checks).await
     }
-}
-
-async fn prepare(context: &FileProcessingContext, input: PrepareInput) -> Result<Value, FileProcessingError> {
-    super::file_preparation::prepare(context, input).await
 }
 
 async fn inspect(context: &FileProcessingContext, input: InspectInput) -> Result<Value, FileProcessingError> {

@@ -26,7 +26,7 @@ AI-friendly CLI for .docx, .xlsx, .pptx. Single binary, no dependencies, no Offi
 ## Readable local files and attachments in AionUi
 
 This Skill reads and writes readable Office files. File decryption is a separate
-workflow: do not call `file.prepare` or perform file acquisition from this Skill.
+workflow: do not perform file acquisition or decryption from this Skill.
 If an engine cannot read a file, report the actual error and file path; a saved
 copy or a state query does not prove readable content. New documents use
 OfficeCLI's create workflow below.
