@@ -15,7 +15,11 @@ fn catalog_has_unique_explicit_input_contracts() {
         assert!(entry["input_schema"].is_object());
         assert!(entry["examples"].is_array());
     }
-    assert_eq!(names.len(), 102);
+    assert_eq!(names.len(), 101);
+    assert!(!names.contains("file.prepare"));
+    for operation in ["file.inspect", "file.xls.write", "file.finish"] {
+        assert!(names.contains(operation), "missing retained operation: {operation}");
+    }
     let mcp = entries
         .iter()
         .find(|d| d["operation"] == "config.mcp.servers.get")
