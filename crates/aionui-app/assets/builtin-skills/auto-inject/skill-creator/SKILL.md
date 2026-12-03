@@ -209,8 +209,9 @@ Skill creation involves these steps:
 2. Plan reusable skill contents (scripts, references, assets)
 3. Initialize the skill (run init_skill.py)
 4. Edit the skill (implement resources and write SKILL.md)
-5. Package the skill (run package_skill.py)
-6. Iterate based on real usage
+5. Validate the skill; package it when distributing a skill file
+6. Import and verify it in AionUi when the user wants to use it there
+7. Iterate based on real usage
 
 Follow these steps in order, skipping only if there is a clear reason why they are not applicable.
 
@@ -319,9 +320,9 @@ Do not include any other fields in YAML frontmatter.
 
 Write instructions for using the skill and its bundled resources.
 
-### Step 5: Packaging a Skill
+### Step 5: Validating and Packaging a Skill
 
-Once development of the skill is complete, it must be packaged into a distributable .skill file that gets shared with the user. The packaging process automatically validates the skill first to ensure it meets all requirements:
+Validate the completed skill folder with `scripts/quick_validate.py <path/to/skill-folder>` before importing or distributing it. For installation in AionUi, import the validated folder in Step 6; a distributable archive is not required. If the user requests a distributable skill file, package it with the following command, which also validates it:
 
 ```bash
 scripts/package_skill.py <path/to/skill-folder>
@@ -345,7 +346,36 @@ The packaging script will:
 
 If validation fails, the script will report the errors and exit without creating a package. Fix any validation errors and run the packaging command again.
 
-### Step 6: Iterate
+### Step 6: Importing and Verifying a Skill in AionUi
+
+When the user asks to create or update a skill for use in AionUi, complete this step before reporting that the skill is available. Skip installation only when the user asks solely for a draft or exported package. Writing `SKILL.md`, packaging it, or successfully calling `config.skills.scan` / `config.skills.info` does not register it in AionUi's database-backed skill list; refreshing or restarting does not replace an import.
+
+1. Call **AionOperation** with the following arguments. Replace `skill_path` with the absolute path of the completed **skill folder**, not the `SKILL.md` file or a `.skill` archive. Import the full folder so supplementary resources are retained. Use this operation after updates as well, so registered metadata is refreshed.
+
+```json
+{
+  "operation": "config.skills.import",
+  "input": {
+    "skill_path": "/absolute/path/to/skill-folder"
+  }
+}
+```
+
+2. Check the import result: require successful execution, the intended name in `data.skill_names`, and no corresponding entry in `data.failed`. A successful envelope alone does not mean every skill in a batch imported. If execution or that skill's import fails, report the actual error and stop claiming that skill is installed. If only the receipt is incomplete, use the returned `result.read` continuation; do not repeat the import merely to retrieve its receipt.
+
+3. Call **AionOperation** again to verify the registered skill:
+
+```json
+{
+  "operation": "config.skills.list"
+}
+```
+
+Follow any `result.read` pagination until the intended name is found or the list is exhausted. Verify the name, current description, and registered location. If the skill is absent, report that import/list verification is incomplete; do not substitute `scan` / `info` results or promise that a refresh or restart will fix it. Do not edit the database directly.
+
+4. Only after verification, report that the skill is imported and visible in AionUi, and give its registered location. Distinguish this from enabling it in the current conversation: do not silently change conversation or assistant selections, and do not claim that a new skill automatically takes effect in the current conversation.
+
+### Step 7: Iterate
 
 After testing the skill, users may request improvements. Often this happens right after using the skill, with fresh context of how the skill performed.
 
@@ -354,4 +384,4 @@ After testing the skill, users may request improvements. Often this happens righ
 1. Use the skill on real tasks
 2. Notice struggles or inefficiencies
 3. Identify how SKILL.md or bundled resources should be updated
-4. Implement changes and test again
+4. Implement changes and test again; for an AionUi-installed skill, repeat Step 6 before reporting the update as available

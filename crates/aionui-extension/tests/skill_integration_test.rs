@@ -6,6 +6,7 @@
 
 use std::path::Path;
 
+use aionui_api_types::ImportSkillRequest;
 use aionui_db::{
     ISkillRepository, IUserRepository, SqliteSkillRepository, SqliteUserRepository, UpsertSkillParams,
     init_database_memory,
@@ -14,8 +15,9 @@ use aionui_extension::external_paths::ExternalPathsManager;
 use aionui_extension::skill_service::{
     NamedPath, SkillPaths, delete_assistant_rule, delete_assistant_skill, delete_skill,
     detect_and_count_external_skills, export_skill_with_symlink, import_skill, import_skill_with_repo_for_user,
-    list_available_skills, materialize_skills_for_agent_with_repo_for_user, read_assistant_rule, read_assistant_skill,
-    read_builtin_rule, read_builtin_skill, read_skill_info, resolve_skill_paths, scan_for_skills, write_assistant_rule,
+    import_skills_with_repo_for_user, list_available_skills, list_available_skills_with_repo_for_user,
+    materialize_skills_for_agent_with_repo_for_user, read_assistant_rule, read_assistant_skill, read_builtin_rule,
+    read_builtin_skill, read_skill_info, resolve_skill_paths, scan_for_skills, write_assistant_rule,
     write_assistant_skill,
 };
 use tempfile::TempDir;
@@ -116,6 +118,108 @@ async fn sm1_list_available_skills_deduplication() {
         assert!(!s.description.is_empty());
         assert!(!s.location.is_empty());
     }
+}
+
+// Execute the shipped operation examples against the real user-scoped importer.
+fn skill_creator_import_examples() -> Vec<serde_json::Value> {
+    let content = aionui_extension::builtin_skills_corpus()
+        .get_file("auto-inject/skill-creator/SKILL.md")
+        .unwrap()
+        .contents_utf8()
+        .unwrap()
+        .replace("\r\n", "\n");
+    let examples: Vec<serde_json::Value> = content
+        .split("```json\n")
+        .skip(1)
+        .map(|block| serde_json::from_str(block.split("```").next().unwrap()).unwrap())
+        .collect();
+    let operations: Vec<&str> = examples.iter().filter_map(|item| item["operation"].as_str()).collect();
+    assert_eq!(operations, ["config.skills.import", "config.skills.list"]);
+    examples
+}
+
+#[tokio::test]
+async fn skill_creator_examples_register_and_list_created_skill() {
+    let examples = skill_creator_import_examples();
+    let mut request: ImportSkillRequest = serde_json::from_value(examples[0]["input"].clone()).unwrap();
+    assert!(!request.skill_path.is_empty());
+    assert!(examples[1].get("input").is_none());
+
+    let tmp = TempDir::new().unwrap();
+    let paths = make_paths(tmp.path());
+    let db = init_database_memory().await.unwrap();
+    let repo = SqliteSkillRepository::new(db.pool().clone());
+    let root = paths.user_skills_dir.join("users").join(DEFAULT_USER_ID);
+    let source = root.join("created-skill");
+    create_skill(&root, "created-skill", "Created in a conversation");
+    std::fs::write(source.join("reference.txt"), "Retain supplementary resources").unwrap();
+    request.skill_path = source.to_string_lossy().into_owned();
+
+    assert_eq!(scan_for_skills(&root).await.unwrap().len(), 1);
+    assert_eq!(read_skill_info(&source).await.unwrap().0, "created-skill");
+    assert!(
+        list_available_skills_with_repo_for_user(&paths, &repo, DEFAULT_USER_ID)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+
+    for description in ["Created in a conversation", "Updated in a conversation"] {
+        create_skill(&root, "created-skill", description);
+        let outcome = import_skills_with_repo_for_user(&paths, &repo, DEFAULT_USER_ID, Path::new(&request.skill_path))
+            .await
+            .unwrap();
+        assert!(outcome.failed.is_empty());
+        assert_eq!(outcome.imported, ["created-skill"]);
+        let listed = list_available_skills_with_repo_for_user(&paths, &repo, DEFAULT_USER_ID)
+            .await
+            .unwrap();
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].name, "created-skill");
+        assert_eq!(listed[0].description, description);
+        assert_eq!(Path::new(&listed[0].location), source);
+        assert_eq!(
+            std::fs::read_to_string(source.join("reference.txt")).unwrap(),
+            "Retain supplementary resources"
+        );
+    }
+    assert!(
+        list_available_skills_with_repo_for_user(&paths, &repo, "another-user")
+            .await
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[tokio::test]
+async fn skill_creator_examples_do_not_register_invalid_skill() {
+    let examples = skill_creator_import_examples();
+    let mut request: ImportSkillRequest = serde_json::from_value(examples[0]["input"].clone()).unwrap();
+    let tmp = TempDir::new().unwrap();
+    let paths = make_paths(tmp.path());
+    let db = init_database_memory().await.unwrap();
+    let repo = SqliteSkillRepository::new(db.pool().clone());
+    let source = tmp.path().join("invalid-skill");
+    std::fs::create_dir_all(&source).unwrap();
+    std::fs::write(
+        source.join(SKILL_MD),
+        "---\nname: invalid-skill\n---\nMissing description",
+    )
+    .unwrap();
+    request.skill_path = source.to_string_lossy().into_owned();
+
+    let outcome = import_skills_with_repo_for_user(&paths, &repo, DEFAULT_USER_ID, Path::new(&request.skill_path))
+        .await
+        .unwrap();
+    assert!(outcome.imported.is_empty());
+    assert_eq!(outcome.failed.len(), 1);
+    assert_eq!(outcome.failed[0].code, "SKILL_INVALID_FRONTMATTER");
+    assert!(
+        list_available_skills_with_repo_for_user(&paths, &repo, DEFAULT_USER_ID)
+            .await
+            .unwrap()
+            .is_empty()
+    );
 }
 
 /// SM-2: Read skill info from path.
